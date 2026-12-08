@@ -190,7 +190,7 @@ export default function Matters() {
                                         className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                     >
                                         {clientsList.map((c: any) => (
-                                            <option key={c._id} value={c._id}>{c.firstName} {c.lastName}</option>
+                                            <option key={c._id} value={c._id}>{c.firstName} {c.lastName} || {c.companyName}</option>
                                         ))}
                                     </select>
                                 </div>
@@ -340,12 +340,11 @@ export default function Matters() {
                                 </div>
 
                                 <div className="col-span-1">
-                                    <span className={`text-xs px-2 py-1 rounded font-mono ${
-                                        c.status === 'active' ? 'bg-green-100 text-green-700 border-green-200 border' :
-                                        c.status === 'archived' ? 'bg-purple-100 text-purple-700 border-purple-200 border font-semibold' :
-                                        c.status === 'closed' ? 'bg-gray-100 text-gray-700 border-gray-200 border' :
-                                        'bg-amber-100 text-amber-700 border border-amber-200'
-                                    }`}>
+                                    <span className={`text-xs px-2 py-1 rounded font-mono ${c.status === 'active' ? 'bg-green-100 text-green-700 border-green-200 border' :
+                                            c.status === 'archived' ? 'bg-purple-100 text-purple-700 border-purple-200 border font-semibold' :
+                                                c.status === 'closed' ? 'bg-gray-100 text-gray-700 border-gray-200 border' :
+                                                    'bg-amber-100 text-amber-700 border border-amber-200'
+                                        }`}>
                                         {c.status}
                                     </span>
                                 </div>
