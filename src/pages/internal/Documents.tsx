@@ -418,7 +418,7 @@ export default function Documents() {
                                             {normalizedCategory}
                                         </span>
                                     </div>
-                                    <div className="col-span-2 pr-4">
+                                    <div className="col-span">
                                         <div className="font-medium text-xs text-[var(--foreground)] truncate">
                                             {d.filingdate}
                                         </div>
