@@ -123,6 +123,46 @@ export default function Documents() {
         return 'Court Processes';
     };
 
+    const getRawFilingDate = (doc: any): string => {
+        return doc.filing_date || doc.filingdate || doc.filingDate || "";
+    };
+
+    const formatFilingDate = (value?: string): string => {
+        if (!value) return "—";
+        const trimmed = String(value).trim();
+        if (!trimmed) return "—";
+        const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+        const parsed = dateOnlyMatch
+            ? new Date(Number(dateOnlyMatch[1]), Number(dateOnlyMatch[2]) - 1, Number(dateOnlyMatch[3]))
+            : new Date(trimmed);
+        if (Number.isNaN(parsed.getTime())) return trimmed;
+        return parsed.toLocaleDateString(undefined, {
+            day: "2-digit",
+            month: "short",
+            year: "numeric"
+        });
+    };
+
+    const filteredDocs = docsList.filter((d: any) => {
+        const normalized = getNormalizedCategory(d.category);
+        if (categoryFilter !== 'all' && normalized !== categoryFilter) {
+            return false;
+        }
+        const term = searchTerm.trim().toLowerCase();
+        if (!term) return true;
+        const matterDisplay = getMatterDisplayName(d.matterId).toLowerCase();
+        const rawFilingDate = getRawFilingDate(d).toString().toLowerCase();
+        const formattedFilingDate = formatFilingDate(getRawFilingDate(d)).toLowerCase();
+        return (d.name || '').toLowerCase().includes(term) ||
+            (d.matterId || '').toString().toLowerCase().includes(term) ||
+            matterDisplay.includes(term) ||
+            (d.category || '').toLowerCase().includes(term) ||
+            normalized.toLowerCase().includes(term) ||
+            (d.documentNumber || '').toLowerCase().includes(term) ||
+            rawFilingDate.includes(term) ||
+            formattedFilingDate.includes(term);
+    });
+
     return (
         <div className="max-w-7xl mx-auto space-y-6 pb-10">
             {/* Header */}
@@ -354,14 +394,6 @@ export default function Documents() {
 
             {/* Documents Table */}
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
-                <div className="grid grid-cols-6 text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/50 p-4 border-b border-[var(--border)]">
-                    <div className="col-span-2">File Name</div>
-                    <div className="col-span-2">Matter Reference</div>
-                    <div>Category</div>
-                    <div>Date Filed</div>
-                    <div className="text-right">Actions</div>
-                </div>
-
                 {loading ? (
                     <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
                         Loading documents vault...
@@ -373,74 +405,106 @@ export default function Documents() {
                             : "No documents stored in the practice vault."}
                     </div>
                 ) : (
-                    docsList
-                        .filter((d: any) => {
-                            const normalized = getNormalizedCategory(d.category);
-                            if (categoryFilter !== 'all' && normalized !== categoryFilter) {
-                                return false;
-                            }
-                            const term = searchTerm.toLowerCase();
-                            const matterDisplay = getMatterDisplayName(d.matterId).toLowerCase();
-                            return (d.name || '').toLowerCase().includes(term) ||
-                                (d.matterId || '').toString().toLowerCase().includes(term) ||
-                                matterDisplay.includes(term) ||
-                                (d.category || '').toLowerCase().includes(term) ||
-                                normalized.toLowerCase().includes(term) ||
-                                (d.documentNumber || '').toLowerCase().includes(term) || (d.filingdate);
-                        })
-                        .map((d: any) => {
-                            const normalizedCategory = getNormalizedCategory(d.category);
-                            return (
-                                <div key={d._id || d.id} className="grid grid-cols-6 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0">
-                                    <div className="col-span-2 flex items-center gap-3">
-                                        <span className="text-xl">{normalizedCategory === 'Court Processes' ? '⚖️' : '📎'}</span>
-                                        <div>
-                                            <div className="font-medium text-[var(--foreground)]">{d.name}</div>
-                                            <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] opacity-70">
-                                                V.{d.currentVersion || 1} • {d.documentNumber || 'REF-DOC'}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="col-span-2 pr-4">
-                                        <div className="font-medium text-xs text-[var(--foreground)] truncate">
-                                            {getMatterDisplayName(d.matterId)}
-                                        </div>
-                                        <div className="text-[10px] font-mono text-[var(--muted-foreground)]">
-                                            {d.matterId || "Unlinked"}
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span className={`text-xs px-2.5 py-1 rounded font-medium border inline-flex items-center gap-1.5 ${normalizedCategory === 'Court Processes'
-                                            ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
-                                            : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                                            }`}>
-                                            <span>{normalizedCategory === 'Court Processes' ? '⚖️' : '📎'}</span>
-                                            {normalizedCategory}
-                                        </span>
-                                    </div>
-                                    <div className="col-span-2 pr-4">
-                                        <div className="font-medium text-xs text-[var(--foreground)] truncate">
-                                            {d.filingdate}
-                                        </div>
-                                        {/* <div className="text-[10px] font-mono text-[var(--muted-foreground)]">
-                                            {d.matterId || "Unlinked"}
-                                        </div> */}
-                                    </div>
-                                    <div className="text-right space-x-3 text-xs flex justify-end">
-                                        {d.fileUrl ? (
-                                            <button
-                                                onClick={() => { setPreviewUrl(d.fileUrl); setPreviewName(d.name || d.documentNumber); }}
-                                                className="px-4 py-1.5 bg-[var(--primary)] text-white rounded font-medium shadow-sm hover:brightness-110 transition-colors"
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm border-collapse">
+                            <thead>
+                                <tr className="border-b border-[var(--border)] bg-[var(--muted)]/50 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                                    <th className="py-3.5 px-4">File Name</th>
+                                    <th className="py-3.5 px-4">Matter Reference</th>
+                                    <th className="py-3.5 px-4">Category</th>
+                                    <th className="py-3.5 px-4 whitespace-nowrap">Date Filed</th>
+                                    <th className="py-3.5 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--border)]">
+                                {filteredDocs.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={5} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
+                                            No documents match your current search or category filter.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredDocs.map((d: any) => {
+                                        const normalizedCategory = getNormalizedCategory(d.category);
+                                        const isCourtProcess = normalizedCategory === 'Court Processes';
+                                        const matterDisplay = getMatterDisplayName(d.matterId);
+                                        const rawFilingDate = getRawFilingDate(d);
+                                        const formattedDate = formatFilingDate(rawFilingDate);
+
+                                        return (
+                                            <tr
+                                                key={d._id || d.id}
+                                                className="hover:bg-[var(--muted)]/30 transition-colors group"
                                             >
-                                                Preview
-                                            </button>
-                                        ) : (
-                                            <span className="px-3 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded font-medium shadow-sm text-xs">No File</span>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })
+                                                <td className="py-3.5 px-4 max-w-[280px]">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <span
+                                                            className={`w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 border ${isCourtProcess
+                                                                ? 'bg-blue-500/10 border-blue-500/20'
+                                                                : 'bg-amber-500/10 border-amber-500/20'
+                                                                }`}
+                                                        >
+                                                            {isCourtProcess ? '⚖️' : '📎'}
+                                                        </span>
+                                                        <div className="min-w-0">
+                                                            <div className="font-medium text-[var(--foreground)] truncate" title={d.name}>
+                                                                {d.name}
+                                                            </div>
+                                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mt-0.5 truncate">
+                                                                V.{d.currentVersion || 1} • {d.documentNumber || 'REF-DOC'}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+
+                                                <td className="py-3.5 px-4 max-w-[260px]">
+                                                    <div className="font-medium text-xs text-[var(--foreground)] truncate" title={matterDisplay}>
+                                                        {matterDisplay}
+                                                    </div>
+                                                    <div className="text-[11px] font-mono text-[var(--muted-foreground)] mt-0.5 truncate">
+                                                        {d.matterId || "Unlinked"}
+                                                    </div>
+                                                </td>
+
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    <span
+                                                        className={`text-xs px-2.5 py-1 rounded-full font-medium border inline-flex items-center gap-1.5 ${isCourtProcess
+                                                            ? 'bg-blue-500/10 text-blue-600 border-blue-500/30'
+                                                            : 'bg-amber-500/10 text-amber-600 border-amber-500/30'
+                                                            }`}
+                                                    >
+                                                        <span>{isCourtProcess ? '⚖️' : '📎'}</span>
+                                                        {normalizedCategory}
+                                                    </span>
+                                                </td>
+
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    <span className={`font-mono text-xs ${rawFilingDate ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`}>
+                                                        {formattedDate}
+                                                    </span>
+                                                </td>
+
+                                                <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                                                    {d.fileUrl ? (
+                                                        <button
+                                                            onClick={() => { setPreviewUrl(d.fileUrl); setPreviewName(d.name || d.documentNumber); }}
+                                                            className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs rounded-md font-medium shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                                                        >
+                                                            Preview
+                                                        </button>
+                                                    ) : (
+                                                        <span className="inline-block px-3 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded-md font-medium text-xs border border-[var(--border)]">
+                                                            No File
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </div>
         </div>
