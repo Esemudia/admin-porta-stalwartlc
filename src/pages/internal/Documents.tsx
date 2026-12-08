@@ -84,12 +84,12 @@ export default function Documents() {
                 documentNumber: `STW-DOC-00${docsList.length + 50}`,
                 category: newDoc.type,
                 matterId: newDoc.caseId,
-                filing_date: newDoc.filingdate
+                filingdate: newDoc.filingdate
             }, selectedFile);
 
             setIsUploading(false);
             setSelectedFile(null);
-            setNewDoc(prev => ({ ...prev, name: "" }));
+            setNewDoc(prev => ({ ...prev, name: "", filingdate: "" }));
 
             // Reload documents
             const updatedDocs = await fetchDocuments();
