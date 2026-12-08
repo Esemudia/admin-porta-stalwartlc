@@ -18,7 +18,7 @@ export default function Documents() {
     const [uploadError, setUploadError] = useState("");
     const [loading, setLoading] = useState(true);
 
-    const [newDoc, setNewDoc] = useState({ name: "", caseId: "", type: "Court Processes" });
+    const [newDoc, setNewDoc] = useState({ name: "", caseId: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -83,7 +83,8 @@ export default function Documents() {
                 name: newDoc.name,
                 documentNumber: `STW-DOC-00${docsList.length + 50}`,
                 category: newDoc.type,
-                matterId: newDoc.caseId
+                matterId: newDoc.caseId,
+                filing_date: newDoc.filingdate
             }, selectedFile);
 
             setIsUploading(false);
@@ -111,6 +112,8 @@ export default function Documents() {
         }
         return matterId;
     };
+
+
 
     const getNormalizedCategory = (category?: string): 'Court Processes' | 'Exhibits' => {
         const lower = (category || '').toLowerCase();
@@ -247,6 +250,19 @@ export default function Documents() {
                                 </select>
                             </div>
 
+                            <div>
+                                <label className="block text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
+                                    Filing Date
+                                </label>
+                                <input
+                                    required
+                                    value={newDoc.filingdate}
+                                    onChange={e => setNewDoc({ ...newDoc, filingdate: e.target.value })}
+                                    type="date"
+                                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                />
+                            </div>
+
                             <div className="flex justify-end gap-3 pt-4 border-t border-[var(--border)]">
                                 <button
                                     type="button"
@@ -342,6 +358,7 @@ export default function Documents() {
                     <div className="col-span-2">File Name</div>
                     <div className="col-span-2">Matter Reference</div>
                     <div>Category</div>
+                    <div>Date Filed</div>
                     <div className="text-right">Actions</div>
                 </div>
 
@@ -369,7 +386,7 @@ export default function Documents() {
                                 matterDisplay.includes(term) ||
                                 (d.category || '').toLowerCase().includes(term) ||
                                 normalized.toLowerCase().includes(term) ||
-                                (d.documentNumber || '').toLowerCase().includes(term);
+                                (d.documentNumber || '').toLowerCase().includes(term) || (d.filingdate);
                         })
                         .map((d: any) => {
                             const normalizedCategory = getNormalizedCategory(d.category);
@@ -393,30 +410,37 @@ export default function Documents() {
                                         </div>
                                     </div>
                                     <div>
-                                        <span className={`text-xs px-2.5 py-1 rounded font-medium border inline-flex items-center gap-1.5 ${
-                                            normalizedCategory === 'Court Processes'
-                                                ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
-                                                : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
-                                        }`}>
+                                        <span className={`text-xs px-2.5 py-1 rounded font-medium border inline-flex items-center gap-1.5 ${normalizedCategory === 'Court Processes'
+                                            ? 'bg-blue-500/10 text-blue-500 border-blue-500/30'
+                                            : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
+                                            }`}>
                                             <span>{normalizedCategory === 'Court Processes' ? '⚖️' : '📎'}</span>
                                             {normalizedCategory}
                                         </span>
                                     </div>
-                                <div className="text-right space-x-3 text-xs flex justify-end">
-                                    {d.fileUrl ? (
-                                        <button
-                                            onClick={() => { setPreviewUrl(d.fileUrl); setPreviewName(d.name || d.documentNumber); }}
-                                            className="px-4 py-1.5 bg-[var(--primary)] text-white rounded font-medium shadow-sm hover:brightness-110 transition-colors"
-                                        >
-                                            Preview
-                                        </button>
-                                    ) : (
-                                        <span className="px-3 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded font-medium shadow-sm text-xs">No File</span>
-                                    )}
+                                    <div className="col-span-2 pr-4">
+                                        <div className="font-medium text-xs text-[var(--foreground)] truncate">
+                                            {d.filingdate}
+                                        </div>
+                                        {/* <div className="text-[10px] font-mono text-[var(--muted-foreground)]">
+                                            {d.matterId || "Unlinked"}
+                                        </div> */}
+                                    </div>
+                                    <div className="text-right space-x-3 text-xs flex justify-end">
+                                        {d.fileUrl ? (
+                                            <button
+                                                onClick={() => { setPreviewUrl(d.fileUrl); setPreviewName(d.name || d.documentNumber); }}
+                                                className="px-4 py-1.5 bg-[var(--primary)] text-white rounded font-medium shadow-sm hover:brightness-110 transition-colors"
+                                            >
+                                                Preview
+                                            </button>
+                                        ) : (
+                                            <span className="px-3 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded font-medium shadow-sm text-xs">No File</span>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                        );
-                    })
+                            );
+                        })
                 )}
             </div>
         </div>
