@@ -7,7 +7,8 @@ import {
     fetchTasks,
     fetchEvents,
     fetchInvoices,
-    fetchVerificationRecords
+    fetchVerificationRecords,
+    fetchPendingDocumentAlterationCount
 } from "../../api";
 import { getSession, canAccessNav } from "../../auth";
 
@@ -61,7 +62,9 @@ export default function Dashboard() {
     const [events, setEvents] = useState<any[]>([]);
     const [invoices, setInvoices] = useState<any[]>([]);
     const [verifications, setVerifications] = useState<any[]>([]);
+    const [pendingDocAlterations, setPendingDocAlterations] = useState<number>(0);
     const [loading, setLoading] = useState(true);
+    const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
 
     const canMatters = canAccessNav(session?.role, "matters");
     const canClients = canAccessNav(session?.role, "clients");
@@ -77,14 +80,15 @@ export default function Dashboard() {
         async function loadAllDashboardData() {
             setLoading(true);
             try {
-                const [c, m, d, t, e, inv, v] = await Promise.all([
+                const [c, m, d, t, e, inv, v, pendingDocCount] = await Promise.all([
                     fetchClients().catch(() => []),
                     fetchMatters().catch(() => []),
                     fetchDocuments().catch(() => []),
                     fetchTasks().catch(() => []),
                     fetchEvents().catch(() => []),
                     fetchInvoices().catch(() => []),
-                    fetchVerificationRecords().catch(() => [])
+                    fetchVerificationRecords().catch(() => []),
+                    fetchPendingDocumentAlterationCount().catch(() => ({ count: 0 }))
                 ]);
 
                 if (isMounted) {
@@ -95,6 +99,7 @@ export default function Dashboard() {
                     setEvents(e || []);
                     setInvoices(inv || []);
                     setVerifications(v || []);
+                    setPendingDocAlterations(pendingDocCount?.count || 0);
                 }
             } catch (err) {
                 console.error("Failed to load dashboard data", err);
@@ -307,6 +312,31 @@ export default function Dashboard() {
                     )}
                 </div>
             </div>
+
+            {/* Pending Document Alteration Approvals Banner */}
+            {isAdmin && pendingDocAlterations > 0 && (
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center text-lg shrink-0">
+                            🛡️
+                        </span>
+                        <div>
+                            <div className="text-sm font-semibold text-[var(--foreground)]">
+                                {pendingDocAlterations} Document Alteration {pendingDocAlterations === 1 ? "Request" : "Requests"} Awaiting Approval
+                            </div>
+                            <p className="text-xs text-[var(--muted-foreground)]">
+                                Uploaded documents are locked against direct changes. Review and approve or reject pending edit, replacement, or deletion requests.
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={() => navigate('/internal/documents?tab=requests')}
+                        className="px-4 py-2 bg-amber-600 text-white text-xs font-semibold rounded-md shadow-sm hover:bg-amber-700 transition-colors shrink-0"
+                    >
+                        Review Requests →
+                    </button>
+                </div>
+            )}
 
             {/* Metric KPI Cards (Live from API) */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">

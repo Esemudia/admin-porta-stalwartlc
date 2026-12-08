@@ -1,9 +1,10 @@
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { API_BASE, getAuthHeaders, fetchMatters, updateMatter, fetchDocuments, uploadDocument, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
+import { API_BASE, getAuthHeaders, fetchMatters, updateMatter, fetchDocuments, uploadDocument, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
 import { getSession } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
+import DocumentAlterationModal from "../../components/DocumentAlterationModal";
 import { COURTS, DOCUMENT_CATEGORIES } from "../../data";
 export default function MatterWorkspace() {
     const session = getSession();
@@ -25,13 +26,14 @@ export default function MatterWorkspace() {
 
     // Document State
     const [docsList, setDocsList] = useState<any[]>([]);
+    const [docAlterationRequests, setDocAlterationRequests] = useState<DocumentAlterationRequestItem[]>([]);
     const [docCategoryFilter, setDocCategoryFilter] = useState<'all' | 'Court Processes' | 'Exhibits'>('all');
     const [isUploading, setIsUploading] = useState(false);
-    const [isEditingDoc, setIsEditingDoc] = useState<any>(null); // For active editing
+    const [alterationTarget, setAlterationTarget] = useState<{ doc: any; initialAction: DocumentAlterationActionType } | null>(null);
     const [viewingDoc, setViewingDoc] = useState<any>(null); // Active document to view
-    const [newDoc, setNewDoc] = useState({ name: "", type: "Court Processes" });
-    const [editDocName, setEditDocName] = useState("");
+    const [newDoc, setNewDoc] = useState({ name: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [docNotice, setDocNotice] = useState<string | null>(null);
 
     // Task State
     const [tasksList, setTasksList] = useState<any[]>([]);
@@ -52,14 +54,46 @@ export default function MatterWorkspace() {
     const [isEditingEvent, setIsEditingEvent] = useState<any>(null);
     const [editEventData, setEditEventData] = useState({ title: "", type: "court_hearing", startDate: "", endDate: "", description: "", location: "" });
 
+    const reloadDocumentsAndRequests = async (targetMatter?: any) => {
+        const m = targetMatter || matter;
+        const [allDocs, allReqs] = await Promise.all([
+            fetchDocuments().catch(() => []),
+            fetchDocumentAlterationRequests('all').catch(() => [])
+        ]);
+        const matterDocs = (allDocs || []).filter((d: any) => d.matterId === id || d.matterId === m?._id || d.matterId === m?.matterNumber);
+        setDocsList(matterDocs);
+        const docIds = new Set(matterDocs.map((d: any) => (d._id || d.id)?.toString()));
+        const matterReqs = (allReqs || []).filter((r: DocumentAlterationRequestItem) =>
+            r.matterId?.toString() === id ||
+            r.matterId?.toString() === m?._id?.toString() ||
+            docIds.has(r.documentId?.toString())
+        );
+        setDocAlterationRequests(matterReqs);
+    };
+
     useEffect(() => {
-        Promise.all([fetchMatters(), fetchDocuments(), fetchTasks(), fetchInvoices(), fetchEvents()]).then(([matters, allDocs, allTasks, allInvoices, allEvents]) => {
+        Promise.all([
+            fetchMatters(),
+            fetchDocuments(),
+            fetchDocumentAlterationRequests('all').catch(() => []),
+            fetchTasks(),
+            fetchInvoices(),
+            fetchEvents()
+        ]).then(([matters, allDocs, allReqs, allTasks, allInvoices, allEvents]) => {
             const found = matters.find((m: any) => m._id === id || m.id === id);
             setMatter(found);
 
             // Filter docs securely to just this matter
-            const matterDocs = allDocs.filter((d: any) => d.matterId === id || d.matterId === found?.matterNumber);
+            const matterDocs = allDocs.filter((d: any) => d.matterId === id || d.matterId === found?._id || d.matterId === found?.matterNumber);
             setDocsList(matterDocs);
+
+            const docIds = new Set(matterDocs.map((d: any) => (d._id || d.id)?.toString()));
+            const matterReqs = (allReqs || []).filter((r: DocumentAlterationRequestItem) =>
+                r.matterId?.toString() === id ||
+                r.matterId?.toString() === found?._id?.toString() ||
+                docIds.has(r.documentId?.toString())
+            );
+            setDocAlterationRequests(matterReqs);
 
             const matterTasks = allTasks.filter((t: any) => t.matterId === id || t.matterId === found?.matterNumber || t.matterId === found?._id);
             setTasksList(matterTasks);
@@ -88,7 +122,8 @@ export default function MatterWorkspace() {
                 name: newDoc.name,
                 documentNumber: `STW-DOC-${Math.floor(Math.random() * 10000)}`,
                 category: newDoc.type === 'Exhibits' ? 'Exhibits' : 'Court Processes',
-                matterId: matter?._id || id
+                matterId: matter?._id || id,
+                filingdate: newDoc.filingdate
             }, selectedFile);
             window.location.reload();
         } catch (err: any) {
@@ -97,20 +132,9 @@ export default function MatterWorkspace() {
         }
     };
 
-    const handleEditDocument = async (e: React.FormEvent) => {
-        e.preventDefault();
-        try {
-            const res = await fetch(`${API_BASE}/documents/${isEditingDoc._id || isEditingDoc.id}`, {
-                method: 'PATCH',
-                headers: getAuthHeaders(),
-                body: JSON.stringify({ name: editDocName })
-            });
-            if (res.ok) {
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error(err);
-        }
+    const showDocNotice = (msg: string) => {
+        setDocNotice(msg);
+        setTimeout(() => setDocNotice(null), 5000);
     };
 
     const handleCreateTask = async (e: React.FormEvent) => {
@@ -425,10 +449,21 @@ export default function MatterWorkspace() {
                             })
                             .map((d: any) => {
                                 const isExhibit = (d.category || '').toLowerCase().includes('exhibit') || (d.category || '').toLowerCase().includes('evidence');
+                                const pendingCountForDoc = docAlterationRequests.filter(
+                                    r => r.status === 'pending' && r.documentId?.toString() === (d._id || d.id)?.toString()
+                                ).length;
                                 return (
                                     <div key={d._id || d.id} className="grid grid-cols-6 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
-                                        <div className="col-span-2 font-medium text-[var(--foreground)] flex items-center gap-3">
-                                            <span className="text-xl">📄</span> {d.name}
+                                        <div className="col-span-2 font-medium text-[var(--foreground)] flex items-center gap-3 min-w-0">
+                                            <span className="text-xl shrink-0">📄</span>
+                                            <div className="min-w-0">
+                                                <div className="truncate">{d.name}</div>
+                                                {pendingCountForDoc > 0 && (
+                                                    <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                                        ⏳ {pendingCountForDoc} Pending Approval
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                         <div>
                                             <span className={`text-xs px-2.5 py-1 rounded font-semibold font-mono inline-flex items-center gap-1 ${
@@ -440,18 +475,114 @@ export default function MatterWorkspace() {
                                             </span>
                                         </div>
                                         <div className="font-mono text-xs text-[var(--muted-foreground)]">{d.documentNumber}</div>
-                                        <div className="text-xs text-[var(--muted-foreground)]">{new Date(d.createdAt).toLocaleDateString()}</div>
-                                        <div className="text-right space-x-3 text-xs flex justify-end">
+                                        <div className="text-xs text-[var(--muted-foreground)]">{new Date(d.filingdate || d.createdAt).toLocaleDateString()}</div>
+                                        <div className="text-right space-x-2 text-xs flex justify-end items-center flex-wrap gap-y-1">
                                             <button onClick={() => setViewingDoc(d)} className="text-[var(--primary)] font-medium hover:underline">
                                                 View
                                             </button>
-                                            <button onClick={() => { setIsEditingDoc(d); setEditDocName(d.name); }} className="text-[var(--muted-foreground)] font-medium hover:text-[var(--foreground)] hover:underline">
-                                                Edit
+                                            <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'edit' })} className="text-[var(--muted-foreground)] font-medium hover:text-[var(--foreground)] hover:underline">
+                                                Request Edit
+                                            </button>
+                                            <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'delete' })} className="text-red-500 font-medium hover:underline">
+                                                Request Delete
                                             </button>
                                         </div>
                                     </div>
                                 );
                             })
+                    )}
+
+                    {docNotice && (
+                        <div className="mx-6 my-4 p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
+                            ✓ {docNotice}
+                        </div>
+                    )}
+
+                    {/* Pending Document Alteration Requests for This Matter */}
+                    {docAlterationRequests.filter(r => r.status === 'pending').length > 0 && (
+                        <div className="p-6 border-t border-[var(--border)] bg-amber-500/5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
+                                    <span>🛡️</span> Pending Document Alteration Requests ({docAlterationRequests.filter(r => r.status === 'pending').length})
+                                </h3>
+                                <Link to="/internal/documents?tab=requests" className="text-xs text-[var(--primary)] hover:underline font-medium">
+                                    Open Full Approval Queue →
+                                </Link>
+                            </div>
+                            <div className="space-y-2.5">
+                                {docAlterationRequests.filter(r => r.status === 'pending').map(req => (
+                                    <div key={req._id} className="p-3.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
+                                                    req.actionType === 'delete'
+                                                        ? 'bg-red-500/15 text-red-500 border-red-500/30'
+                                                        : 'bg-blue-500/15 text-blue-500 border-blue-500/30'
+                                                }`}>
+                                                    {req.actionType.replace('_', ' ')}
+                                                </span>
+                                                <span className="text-xs font-semibold text-[var(--foreground)]">{req.documentName}</span>
+                                                <span className="text-[11px] text-[var(--muted-foreground)]">by {req.requestedByName}</span>
+                                            </div>
+                                            <p className="text-xs text-[var(--muted-foreground)]">Reason: {req.reason}</p>
+                                        </div>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {isAdmin ? (
+                                                <>
+                                                    <button
+                                                        onClick={async () => {
+                                                            if (req.actionType === 'delete' && !window.confirm(`Approve permanent deletion of "${req.documentName}"?`)) return;
+                                                            try {
+                                                                await approveDocumentAlteration(req._id);
+                                                                showDocNotice(`Approved ${req.actionType.replace('_', ' ')} request for "${req.documentName}".`);
+                                                                await reloadDocumentsAndRequests();
+                                                            } catch (err: any) {
+                                                                alert(err.message || 'Failed to approve request.');
+                                                            }
+                                                        }}
+                                                        className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded hover:bg-emerald-700"
+                                                    >
+                                                        ✓ Approve
+                                                    </button>
+                                                    <button
+                                                        onClick={async () => {
+                                                            const reason = window.prompt('Rejection reason (optional):', 'Rejected by admin review.');
+                                                            if (reason === null) return;
+                                                            try {
+                                                                await rejectDocumentAlteration(req._id, reason);
+                                                                showDocNotice(`Rejected alteration request for "${req.documentName}".`);
+                                                                await reloadDocumentsAndRequests();
+                                                            } catch (err: any) {
+                                                                alert(err.message || 'Failed to reject request.');
+                                                            }
+                                                        }}
+                                                        className="px-3 py-1.5 border border-red-500/40 text-red-500 text-xs font-semibold rounded hover:bg-red-500/10"
+                                                    >
+                                                        ✕ Reject
+                                                    </button>
+                                                </>
+                                            ) : (
+                                                <button
+                                                    onClick={async () => {
+                                                        if (!window.confirm('Cancel this pending alteration request?')) return;
+                                                        try {
+                                                            await cancelDocumentAlteration(req._id);
+                                                            showDocNotice('Alteration request cancelled.');
+                                                            await reloadDocumentsAndRequests();
+                                                        } catch (err: any) {
+                                                            alert(err.message || 'Failed to cancel request.');
+                                                        }
+                                                    }}
+                                                    className="px-3 py-1.5 border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-red-500 rounded"
+                                                >
+                                                    Cancel Request
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
                     )}
                 </div>
             )}
@@ -694,6 +825,10 @@ export default function MatterWorkspace() {
                                     ))}
                                 </select>
                             </div>
+                            <div>
+                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Filing Date*</label>
+                                <input required type="date" value={newDoc.filingdate} onChange={e => setNewDoc({ ...newDoc, filingdate: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]" />
+                            </div>
                             <div className="flex justify-end gap-3 pt-4">
                                 <button type="button" onClick={() => setIsUploading(false)} className="px-4 py-2 border border-[var(--border)] text-sm rounded hover:bg-[var(--muted)]">Cancel</button>
                                 <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-sm rounded hover:brightness-110">Upload to Vault</button>
@@ -703,23 +838,18 @@ export default function MatterWorkspace() {
                 </div>
             )}
 
-            {/* Document Edit Modal */}
-            {isEditingDoc && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-                    <div className="bg-[var(--card)] w-full max-w-sm rounded-lg shadow-xl p-6 border border-[var(--border)]">
-                        <h2 className="text-lg font-serif font-semibold mb-4 text-[var(--foreground)]">Edit Document Meta</h2>
-                        <form onSubmit={handleEditDocument} className="space-y-4">
-                            <div>
-                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Rename File</label>
-                                <input autoFocus required value={editDocName} onChange={e => setEditDocName(e.target.value)} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]" />
-                            </div>
-                            <div className="flex justify-end gap-3 pt-2">
-                                <button type="button" onClick={() => setIsEditingDoc(null)} className="px-4 py-2 border border-[var(--border)] text-sm rounded hover:bg-[var(--muted)]">Cancel</button>
-                                <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-sm rounded hover:brightness-110">Save Changes</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+            {/* Document Alteration Request Modal */}
+            {alterationTarget && (
+                <DocumentAlterationModal
+                    doc={alterationTarget.doc}
+                    initialAction={alterationTarget.initialAction}
+                    onClose={() => setAlterationTarget(null)}
+                    onSubmitted={async (msg) => {
+                        setAlterationTarget(null);
+                        showDocNotice(msg);
+                        await reloadDocumentsAndRequests();
+                    }}
+                />
             )}
 
 

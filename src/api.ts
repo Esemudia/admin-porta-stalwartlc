@@ -248,6 +248,168 @@ export async function uploadDocument(data: any, file: File) {
     return res.json();
 }
 
+export type DocumentAlterationActionType = 'edit' | 'delete' | 'replace_file' | 'other';
+
+export interface DocumentAlterationRequestItem {
+    _id: string;
+    documentId: string;
+    documentName?: string;
+    documentNumber?: string;
+    matterId?: string;
+    actionType: DocumentAlterationActionType;
+    status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+    proposedChanges?: Record<string, any>;
+    previousValues?: Record<string, any>;
+    reason: string;
+    requestedById?: string;
+    requestedByName: string;
+    requestedByEmail?: string;
+    requestedByRole: string;
+    reviewedByName?: string;
+    reviewedByRole?: string;
+    reviewedAt?: string;
+    reviewNote?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export async function fetchDocumentAlterationRequests(status?: string, documentId?: string): Promise<DocumentAlterationRequestItem[]> {
+    const params = new URLSearchParams();
+    if (status) params.set('status', status);
+    if (documentId) params.set('documentId', documentId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${API_BASE}/documents/alteration-requests${qs}`, {
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to load document alteration requests');
+    }
+    return res.json();
+}
+
+export async function fetchPendingDocumentAlterationCount(): Promise<{ count: number }> {
+    const res = await fetch(`${API_BASE}/documents/alteration-requests/pending-count`, {
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) return { count: 0 };
+    return res.json();
+}
+
+export async function requestDocumentAlteration(
+    documentId: string,
+    payload: {
+        actionType: DocumentAlterationActionType;
+        reason: string;
+        proposedChanges?: Record<string, any>;
+        alterationDetails?: string;
+    },
+    file?: File | null
+) {
+    const session = getSession();
+
+    if (file) {
+        if (file.size > 20 * 1024 * 1024) {
+            throw new Error('Replacement file size exceeds the 20MB limit.');
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('actionType', payload.actionType);
+        formData.append('reason', payload.reason);
+        if (payload.proposedChanges && Object.keys(payload.proposedChanges).length > 0) {
+            formData.append('proposedChanges', JSON.stringify(payload.proposedChanges));
+        }
+        if (payload.alterationDetails) {
+            formData.append('alterationDetails', payload.alterationDetails);
+        }
+        if (session?.name) formData.append('requestedByName', session.name);
+        if (session?.role) formData.append('requestedByRole', session.role);
+        if (session?.email) formData.append('requestedByEmail', session.email);
+
+        const headers: Record<string, string> = {};
+        if (session?.token) headers['Authorization'] = `Bearer ${session.token}`;
+        if (session?.role) headers['x-user-role'] = session.role;
+        if (session?.name) headers['x-user-name'] = session.name;
+        if (session?.email) headers['x-user-email'] = session.email;
+        if (session?.userId) headers['x-user-id'] = session.userId;
+
+        const res = await fetch(`${API_BASE}/documents/${documentId}/alteration-requests`, {
+            method: 'POST',
+            headers,
+            body: formData
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.message || 'Failed to submit document alteration request');
+        }
+        return res.json();
+    }
+
+    const res = await fetch(`${API_BASE}/documents/${documentId}/alteration-requests`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+            ...payload,
+            requestedByName: session?.name || 'Staff Member',
+            requestedByRole: session?.role || 'lawyer',
+            requestedByEmail: session?.email || ''
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to submit document alteration request');
+    }
+    return res.json();
+}
+
+export async function approveDocumentAlteration(requestId: string, reviewNote?: string) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/documents/alteration-requests/${requestId}/approve`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+            role: session?.role,
+            reviewedByName: session?.name || 'Administrator',
+            reviewNote
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to approve alteration request');
+    }
+    return res.json();
+}
+
+export async function rejectDocumentAlteration(requestId: string, reason?: string) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/documents/alteration-requests/${requestId}/reject`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+            role: session?.role,
+            reviewedByName: session?.name || 'Administrator',
+            reason
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to reject alteration request');
+    }
+    return res.json();
+}
+
+export async function cancelDocumentAlteration(requestId: string) {
+    const res = await fetch(`${API_BASE}/documents/alteration-requests/${requestId}/cancel`, {
+        method: 'PATCH',
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to cancel alteration request');
+    }
+    return res.json();
+}
+
 
 export async function fetchTasks() {
     const res = await fetch(`${API_BASE}/tasks`, { headers: getAuthHeaders() });

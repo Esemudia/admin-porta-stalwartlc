@@ -1,64 +1,119 @@
-import { useState, useEffect } from "react";
-import { fetchDocuments, fetchMatters, uploadDocument } from "../../api";
+import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+    fetchDocuments,
+    fetchMatters,
+    uploadDocument,
+    fetchDocumentAlterationRequests,
+    approveDocumentAlteration,
+    rejectDocumentAlteration,
+    cancelDocumentAlteration,
+    type DocumentAlterationActionType,
+    type DocumentAlterationRequestItem,
+} from "../../api";
 import { getSession } from "../../auth";
 import PdfViewer from "../../components/PdfViewer";
 import DocxViewer from "../../components/DocxViewer";
+import DocumentAlterationModal from "../../components/DocumentAlterationModal";
 import { DOCUMENT_CATEGORIES } from "../../data";
 
 export default function Documents() {
+    const [searchParams, setSearchParams] = useSearchParams();
     const session = getSession();
-    const isLawyer = session?.role === 'lawyer';
+    const isLawyer = session?.role === "lawyer";
+    const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
+
+    const [activeView, setActiveView] = useState<"vault" | "requests">(
+        searchParams.get("tab") === "requests" ? "requests" : "vault",
+    );
+    const [requestFilter, setRequestFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
 
     const [searchTerm, setSearchTerm] = useState("");
-    const [categoryFilter, setCategoryFilter] = useState<'all' | 'Court Processes' | 'Exhibits'>('all');
+    const [categoryFilter, setCategoryFilter] = useState<"all" | "Court Processes" | "Exhibits">("all");
     const [docsList, setDocsList] = useState<any[]>([]);
     const [mattersList, setMattersList] = useState<any[]>([]);
+    const [alterationRequests, setAlterationRequests] = useState<DocumentAlterationRequestItem[]>([]);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadingState, setUploadingState] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const [loading, setLoading] = useState(true);
+    const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
 
     const [newDoc, setNewDoc] = useState({ name: "", caseId: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
+    const [alterationTarget, setAlterationTarget] = useState<{
+        doc: any;
+        initialAction: DocumentAlterationActionType;
+    } | null>(null);
+
     const [previewUrl, setPreviewUrl] = useState<string | null>(null);
     const [previewName, setPreviewName] = useState<string>("");
+    const [actionMsg, setActionMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
-    useEffect(() => {
-        async function load() {
-            try {
-                const [d, m] = await Promise.all([fetchDocuments(), fetchMatters()]);
-                setMattersList(m || []);
+    const showToast = (text: string, type: "success" | "error" = "success") => {
+        setActionMsg({ text, type });
+        setTimeout(() => setActionMsg(null), 4500);
+    };
 
-                // Defense in depth: if lawyer, verify document belongs to lawyer's assigned cases
-                if (isLawyer && m) {
-                    const assignedMatterIds = new Set(
-                        m.flatMap((matter: any) => [
+    const loadAll = useCallback(async () => {
+        try {
+            const [d, m, reqs] = await Promise.all([
+                fetchDocuments(),
+                fetchMatters(),
+                fetchDocumentAlterationRequests("all").catch(() => []),
+            ]);
+            setMattersList(m || []);
+            setAlterationRequests(Array.isArray(reqs) ? reqs : []);
+
+            // Defense in depth: if lawyer, verify document belongs to lawyer's assigned cases
+            if (isLawyer && m) {
+                const assignedMatterIds = new Set(
+                    m
+                        .flatMap((matter: any) => [
                             matter._id?.toString(),
                             matter.id?.toString(),
-                            matter.matterNumber
-                        ]).filter(Boolean)
-                    );
-                    const scopedDocs = (d || []).filter((doc: any) => {
-                        const mid = doc.matterId?.toString();
-                        return !mid || assignedMatterIds.has(mid);
-                    });
-                    setDocsList(scopedDocs);
-                } else {
-                    setDocsList(d || []);
-                }
-
-                if (m && m.length > 0) {
-                    setNewDoc(prev => ({ ...prev, caseId: m[0]._id || m[0].id }));
-                }
-            } catch (err) {
-                console.error("Error loading documents or matters:", err);
-            } finally {
-                setLoading(false);
+                            matter.matterNumber,
+                        ])
+                        .filter(Boolean),
+                );
+                const scopedDocs = (d || []).filter((doc: any) => {
+                    const mid = doc.matterId?.toString();
+                    return !mid || assignedMatterIds.has(mid);
+                });
+                setDocsList(scopedDocs);
+            } else {
+                setDocsList(d || []);
             }
+
+            if (m && m.length > 0) {
+                setNewDoc(prev => (prev.caseId ? prev : { ...prev, caseId: m[0]._id || m[0].id }));
+            }
+        } catch (err) {
+            console.error("Error loading documents or matters:", err);
+        } finally {
+            setLoading(false);
         }
-        load();
     }, [isLawyer]);
+
+    useEffect(() => {
+        loadAll();
+    }, [loadAll]);
+
+    useEffect(() => {
+        if (searchParams.get("tab") === "requests") {
+            setActiveView("requests");
+        }
+    }, [searchParams]);
+
+    const switchView = (view: "vault" | "requests") => {
+        setActiveView(view);
+        if (view === "requests") {
+            setSearchParams({ tab: "requests" });
+        } else {
+            setSearchParams({});
+        }
+    };
 
     const handleUpload = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -79,21 +134,22 @@ export default function Documents() {
         setUploadError("");
 
         try {
-            await uploadDocument({
-                name: newDoc.name,
-                documentNumber: `STW-DOC-00${docsList.length + 50}`,
-                category: newDoc.type,
-                matterId: newDoc.caseId,
-                filing_date: newDoc.filingdate
-            }, selectedFile);
+            await uploadDocument(
+                {
+                    name: newDoc.name,
+                    documentNumber: `STW-DOC-00${docsList.length + 50}`,
+                    category: newDoc.type,
+                    matterId: newDoc.caseId,
+                    filingdate: newDoc.filingdate,
+                },
+                selectedFile,
+            );
 
             setIsUploading(false);
             setSelectedFile(null);
-            setNewDoc(prev => ({ ...prev, name: "" }));
-
-            // Reload documents
-            const updatedDocs = await fetchDocuments();
-            setDocsList(updatedDocs || []);
+            setNewDoc(prev => ({ ...prev, name: "", filingdate: "" }));
+            showToast("Document uploaded and locked in vault. Future alterations will require Admin approval.");
+            await loadAll();
         } catch (err: any) {
             console.error("Upload failed:", err);
             setUploadError(err.message || "Failed to upload document to case.");
@@ -102,32 +158,87 @@ export default function Documents() {
         }
     };
 
-    const getMatterDisplayName = (matterId: string) => {
+    const handleApproveRequest = async (req: DocumentAlterationRequestItem) => {
+        if (
+            req.actionType === "delete" &&
+            !window.confirm(
+                `Approve permanent deletion of "${req.documentName || "this document"}"? This action cannot be undone.`,
+            )
+        ) {
+            return;
+        }
+        setProcessingRequestId(req._id);
+        try {
+            await approveDocumentAlteration(req._id);
+            showToast(
+                req.actionType === "delete"
+                    ? `Deletion approved. "${req.documentName}" has been removed from the vault.`
+                    : `Alteration request approved and applied to "${req.documentName}".`,
+            );
+            await loadAll();
+        } catch (err: any) {
+            showToast(err.message || "Failed to approve alteration request.", "error");
+        } finally {
+            setProcessingRequestId(null);
+        }
+    };
+
+    const handleRejectRequest = async (req: DocumentAlterationRequestItem) => {
+        const reason = window.prompt(
+            "Reason for rejecting this alteration request (optional):",
+            "Alteration does not meet firm compliance requirements.",
+        );
+        if (reason === null) return;
+        setProcessingRequestId(req._id);
+        try {
+            await rejectDocumentAlteration(req._id, reason);
+            showToast(`Alteration request for "${req.documentName}" rejected. Document remains unchanged.`);
+            await loadAll();
+        } catch (err: any) {
+            showToast(err.message || "Failed to reject alteration request.", "error");
+        } finally {
+            setProcessingRequestId(null);
+        }
+    };
+
+    const handleCancelRequest = async (req: DocumentAlterationRequestItem) => {
+        if (!window.confirm("Cancel this pending alteration request?")) return;
+        setProcessingRequestId(req._id);
+        try {
+            await cancelDocumentAlteration(req._id);
+            showToast("Alteration request cancelled.");
+            await loadAll();
+        } catch (err: any) {
+            showToast(err.message || "Failed to cancel alteration request.", "error");
+        } finally {
+            setProcessingRequestId(null);
+        }
+    };
+
+    const getMatterDisplayName = (matterId?: string) => {
         if (!matterId) return "N/A";
         const found = mattersList.find(
-            m => m._id === matterId || m.id === matterId || m.matterNumber === matterId
+            m => m._id === matterId || m.id === matterId || m.matterNumber === matterId,
         );
         if (found) {
-            return `${found.matterNumber || ''} - ${found.title}`;
+            return `${found.matterNumber || ""} - ${found.title}`;
         }
         return matterId;
     };
 
-
-
-    const getNormalizedCategory = (category?: string): 'Court Processes' | 'Exhibits' => {
-        const lower = (category || '').toLowerCase();
-        if (lower.includes('exhibit') || lower.includes('evidence')) {
-            return 'Exhibits';
+    const getNormalizedCategory = (category?: string): "Court Processes" | "Exhibits" => {
+        const lower = (category || "").toLowerCase();
+        if (lower.includes("exhibit") || lower.includes("evidence")) {
+            return "Exhibits";
         }
-        return 'Court Processes';
+        return "Court Processes";
     };
 
     const getRawFilingDate = (doc: any): string => {
         return doc.filing_date || doc.filingdate || doc.filingDate || "";
     };
 
-    const formatFilingDate = (value?: string): string => {
+    const formatFilingDate = (value?: any): string => {
         if (!value) return "—";
         const trimmed = String(value).trim();
         if (!trimmed) return "—";
@@ -139,13 +250,49 @@ export default function Documents() {
         return parsed.toLocaleDateString(undefined, {
             day: "2-digit",
             month: "short",
-            year: "numeric"
+            year: "numeric",
         });
     };
 
+    const formatActionLabel = (actionType: DocumentAlterationActionType) => {
+        switch (actionType) {
+            case "delete":
+                return { label: "DELETE", classes: "bg-red-500/15 text-red-500 border-red-500/30" };
+            case "replace_file":
+                return { label: "REPLACE FILE", classes: "bg-purple-500/15 text-purple-500 border-purple-500/30" };
+            case "other":
+                return { label: "OTHER", classes: "bg-slate-500/15 text-slate-400 border-slate-500/30" };
+            default:
+                return { label: "EDIT", classes: "bg-blue-500/15 text-blue-500 border-blue-500/30" };
+        }
+    };
+
+    const formatStatusBadge = (status: string) => {
+        switch (status) {
+            case "approved":
+                return "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
+            case "rejected":
+                return "bg-red-500/15 text-red-500 border-red-500/30";
+            case "cancelled":
+                return "bg-slate-500/15 text-slate-400 border-slate-500/30";
+            default:
+                return "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30";
+        }
+    };
+
+    const pendingRequests = alterationRequests.filter(r => r.status === "pending");
+    const pendingByDocId = new Map<string, DocumentAlterationRequestItem[]>();
+    for (const r of pendingRequests) {
+        const key = r.documentId?.toString();
+        if (!key) continue;
+        const existing = pendingByDocId.get(key) || [];
+        existing.push(r);
+        pendingByDocId.set(key, existing);
+    }
+
     const filteredDocs = docsList.filter((d: any) => {
         const normalized = getNormalizedCategory(d.category);
-        if (categoryFilter !== 'all' && normalized !== categoryFilter) {
+        if (categoryFilter !== "all" && normalized !== categoryFilter) {
             return false;
         }
         const term = searchTerm.trim().toLowerCase();
@@ -153,22 +300,50 @@ export default function Documents() {
         const matterDisplay = getMatterDisplayName(d.matterId).toLowerCase();
         const rawFilingDate = getRawFilingDate(d).toString().toLowerCase();
         const formattedFilingDate = formatFilingDate(getRawFilingDate(d)).toLowerCase();
-        return (d.name || '').toLowerCase().includes(term) ||
-            (d.matterId || '').toString().toLowerCase().includes(term) ||
+        return (
+            (d.name || "").toLowerCase().includes(term) ||
+            (d.matterId || "").toString().toLowerCase().includes(term) ||
             matterDisplay.includes(term) ||
-            (d.category || '').toLowerCase().includes(term) ||
+            (d.category || "").toLowerCase().includes(term) ||
             normalized.toLowerCase().includes(term) ||
-            (d.documentNumber || '').toLowerCase().includes(term) ||
+            (d.documentNumber || "").toLowerCase().includes(term) ||
             rawFilingDate.includes(term) ||
-            formattedFilingDate.includes(term);
+            formattedFilingDate.includes(term)
+        );
     });
+
+    const filteredRequests = alterationRequests.filter(r => {
+        if (requestFilter === "all") return true;
+        return r.status === requestFilter;
+    });
+
+    const renderDiffValue = (field: string, value: any) => {
+        if (value === undefined || value === null || value === "") return "—";
+        if (field === "filingdate") return formatFilingDate(value);
+        if (field === "matterId") return getMatterDisplayName(String(value));
+        return String(value);
+    };
 
     return (
         <div className="max-w-7xl mx-auto space-y-6 pb-10">
+            {/* Toast Notification */}
+            {actionMsg && (
+                <div
+                    className={`fixed top-5 right-5 z-50 px-4 py-3 rounded-lg shadow-xl text-xs font-semibold flex items-center gap-2 max-w-md ${
+                        actionMsg.type === "success"
+                            ? "bg-emerald-600 text-white shadow-emerald-600/30"
+                            : "bg-red-600 text-white shadow-red-600/30"
+                    }`}
+                >
+                    <span>{actionMsg.type === "success" ? "✓" : "⚠️"}</span>
+                    <span>{actionMsg.text}</span>
+                </div>
+            )}
+
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap">
                         <h1 className="font-serif text-3xl font-semibold text-[var(--foreground)]">Documents</h1>
                         {isLawyer && (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-500 border border-amber-500/30">
@@ -176,6 +351,9 @@ export default function Documents() {
                                 Assigned Cases Vault ({docsList.length})
                             </span>
                         )}
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]">
+                            🔒 Alterations Require Admin Approval
+                        </span>
                     </div>
                     <p className="text-sm text-[var(--muted-foreground)] mt-1">
                         {isLawyer
@@ -193,6 +371,53 @@ export default function Documents() {
                 >
                     <span className="text-lg leading-none">+</span> Upload Document
                 </button>
+            </div>
+
+            {/* Primary View Switcher: Vault vs Alteration Requests */}
+            <div className="flex items-center justify-between flex-wrap gap-3 border-b border-[var(--border)] pb-3">
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => switchView("vault")}
+                        className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
+                            activeView === "vault"
+                                ? "bg-[var(--primary)] text-white shadow-sm"
+                                : "bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]"
+                        }`}
+                    >
+                        📁 Document Vault ({docsList.length})
+                    </button>
+                    <button
+                        onClick={() => switchView("requests")}
+                        className={`px-4 py-2 text-sm font-medium rounded-md transition-all flex items-center gap-2 ${
+                            activeView === "requests"
+                                ? "bg-[var(--primary)] text-white shadow-sm"
+                                : "bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]"
+                        }`}
+                    >
+                        <span>🛡️ {isAdmin ? "Approval Queue" : "Alteration Requests"}</span>
+                        {pendingRequests.length > 0 && (
+                            <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                    activeView === "requests"
+                                        ? "bg-amber-400 text-slate-900"
+                                        : "bg-amber-500 text-white"
+                                }`}
+                            >
+                                {pendingRequests.length} Pending
+                            </span>
+                        )}
+                    </button>
+                </div>
+
+                {isAdmin && pendingRequests.length > 0 && activeView === "vault" && (
+                    <button
+                        onClick={() => switchView("requests")}
+                        className="text-xs px-3 py-1.5 rounded-md bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-medium hover:bg-amber-500/25 transition-colors"
+                    >
+                        ⚠️ {pendingRequests.length} document alteration{" "}
+                        {pendingRequests.length === 1 ? "request" : "requests"} awaiting your approval →
+                    </button>
+                )}
             </div>
 
             {/* Document Upload Modal */}
@@ -268,7 +493,8 @@ export default function Documents() {
                                     >
                                         {mattersList.map((m: any) => (
                                             <option key={m._id || m.id} value={m._id || m.id}>
-                                                {m.matterNumber ? `[${m.matterNumber}] ` : ''}{m.title}
+                                                {m.matterNumber ? `[${m.matterNumber}] ` : ""}
+                                                {m.title}
                                             </option>
                                         ))}
                                     </select>
@@ -285,14 +511,16 @@ export default function Documents() {
                                     className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
                                 >
                                     {DOCUMENT_CATEGORIES.map(cat => (
-                                        <option key={cat} value={cat}>{cat === 'Court Processes' ? '⚖️ Court Processes' : '📎 Exhibits'}</option>
+                                        <option key={cat} value={cat}>
+                                            {cat === "Court Processes" ? "⚖️ Court Processes" : "📎 Exhibits"}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
 
                             <div>
                                 <label className="block text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                                    Filing Date
+                                    Filing Date*
                                 </label>
                                 <input
                                     required
@@ -324,64 +552,56 @@ export default function Documents() {
                 </div>
             )}
 
-            {/* Search and Category Filter Bar */}
-            <div className="flex flex-col md:flex-row gap-4 mb-6 items-stretch md:items-center justify-between">
-                <div className="flex-1 relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] opacity-70">🔍</span>
-                    <input
-                        type="text"
-                        placeholder="Search documents by title, case ID, category, or document number..."
-                        className="w-full bg-[var(--card)] border border-[var(--border)] rounded-md pl-10 pr-4 py-2 text-sm outline-none focus:border-[var(--primary)] transition-colors"
-                        value={searchTerm}
-                        onChange={e => setSearchTerm(e.target.value)}
-                    />
-                </div>
-                <div className="flex items-center gap-1.5 p-1 bg-[var(--card)] border border-[var(--border)] rounded-lg shrink-0">
-                    <button
-                        onClick={() => setCategoryFilter('all')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${categoryFilter === 'all' ? 'bg-[var(--primary)] text-white shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
-                    >
-                        All ({docsList.length})
-                    </button>
-                    <button
-                        onClick={() => setCategoryFilter('Court Processes')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${categoryFilter === 'Court Processes' ? 'bg-blue-600 text-white shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
-                    >
-                        <span>⚖️</span> Court Processes ({docsList.filter(d => getNormalizedCategory(d.category) === 'Court Processes').length})
-                    </button>
-                    <button
-                        onClick={() => setCategoryFilter('Exhibits')}
-                        className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${categoryFilter === 'Exhibits' ? 'bg-amber-600 text-white shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
-                    >
-                        <span>📎</span> Exhibits ({docsList.filter(d => getNormalizedCategory(d.category) === 'Exhibits').length})
-                    </button>
-                </div>
-            </div>
+            {/* Alteration Request Modal */}
+            {alterationTarget && (
+                <DocumentAlterationModal
+                    doc={alterationTarget.doc}
+                    initialAction={alterationTarget.initialAction}
+                    mattersList={mattersList}
+                    onClose={() => setAlterationTarget(null)}
+                    onSubmitted={async msg => {
+                        setAlterationTarget(null);
+                        showToast(msg);
+                        await loadAll();
+                    }}
+                />
+            )}
 
             {/* Preview Modal */}
             {previewUrl && (
                 <div className="fixed inset-0 bg-black/80 z-50 flex flex-col p-4 items-center justify-center backdrop-blur-md">
                     <div className="w-full max-w-5xl h-[85vh] bg-[var(--card)] rounded-lg shadow-2xl overflow-hidden flex flex-col border border-[var(--border)]">
                         <div className="flex items-center justify-between p-4 border-b border-[var(--border)] bg-[var(--muted)]/50">
-                            <h2 className="font-semibold text-[var(--foreground)] pr-4 truncate font-serif text-lg">Preview: {previewName}</h2>
+                            <h2 className="font-semibold text-[var(--foreground)] pr-4 truncate font-serif text-lg">
+                                Preview: {previewName}
+                            </h2>
                             <button
-                                onClick={() => { setPreviewUrl(null); setPreviewName(""); }}
+                                onClick={() => {
+                                    setPreviewUrl(null);
+                                    setPreviewName("");
+                                }}
                                 className="px-4 py-1.5 bg-[var(--primary)] text-white text-sm rounded hover:brightness-110 shadow-sm transition-colors"
                             >
                                 Close
                             </button>
                         </div>
                         <div className="flex-1 overflow-hidden relative">
-                            {previewUrl.toLowerCase().endsWith('.pdf') ? (
+                            {previewUrl.toLowerCase().endsWith(".pdf") ? (
                                 <PdfViewer fileUrl={previewUrl} />
-                            ) : previewUrl.toLowerCase().endsWith('.docx') ? (
+                            ) : previewUrl.toLowerCase().endsWith(".docx") ? (
                                 <DocxViewer fileUrl={previewUrl} />
                             ) : (
                                 <div className="p-10 text-center text-[var(--muted-foreground)] font-medium h-full flex flex-col items-center justify-center">
                                     <span className="text-4xl mb-4">📄</span>
                                     Preview not available in this embedded mode.
                                     <div className="mt-4">
-                                        <a href={previewUrl} target="_blank" rel="noreferrer" download className="text-[var(--primary)] underline text-sm font-normal">
+                                        <a
+                                            href={previewUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            download
+                                            className="text-[var(--primary)] underline text-sm font-normal"
+                                        >
                                             Download File
                                         </a>
                                     </div>
@@ -392,121 +612,489 @@ export default function Documents() {
                 </div>
             )}
 
-            {/* Documents Table */}
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
-                {loading ? (
-                    <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
-                        Loading documents vault...
+            {/* ──────────────────────── VAULT VIEW ──────────────────────── */}
+            {activeView === "vault" && (
+                <>
+                    {/* Search and Category Filter Bar */}
+                    <div className="flex flex-col md:flex-row gap-4 mb-6 items-stretch md:items-center justify-between">
+                        <div className="flex-1 relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] opacity-70">
+                                🔍
+                            </span>
+                            <input
+                                type="text"
+                                placeholder="Search documents by title, case ID, category, or document number..."
+                                className="w-full bg-[var(--card)] border border-[var(--border)] rounded-md pl-10 pr-4 py-2 text-sm outline-none focus:border-[var(--primary)] transition-colors"
+                                value={searchTerm}
+                                onChange={e => setSearchTerm(e.target.value)}
+                            />
+                        </div>
+                        <div className="flex items-center gap-1.5 p-1 bg-[var(--card)] border border-[var(--border)] rounded-lg shrink-0">
+                            <button
+                                onClick={() => setCategoryFilter("all")}
+                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                                    categoryFilter === "all"
+                                        ? "bg-[var(--primary)] text-white shadow-sm"
+                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                }`}
+                            >
+                                All ({docsList.length})
+                            </button>
+                            <button
+                                onClick={() => setCategoryFilter("Court Processes")}
+                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
+                                    categoryFilter === "Court Processes"
+                                        ? "bg-blue-600 text-white shadow-sm"
+                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                }`}
+                            >
+                                <span>⚖️</span> Court Processes (
+                                {docsList.filter(d => getNormalizedCategory(d.category) === "Court Processes").length})
+                            </button>
+                            <button
+                                onClick={() => setCategoryFilter("Exhibits")}
+                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
+                                    categoryFilter === "Exhibits"
+                                        ? "bg-amber-600 text-white shadow-sm"
+                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                }`}
+                            >
+                                <span>📎</span> Exhibits (
+                                {docsList.filter(d => getNormalizedCategory(d.category) === "Exhibits").length})
+                            </button>
+                        </div>
                     </div>
-                ) : docsList.length === 0 ? (
-                    <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
-                        {isLawyer
-                            ? "No documents found for your assigned cases. Use '+ Upload Document' above to add documents to your cases."
-                            : "No documents stored in the practice vault."}
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm border-collapse">
-                            <thead>
-                                <tr className="border-b border-[var(--border)] bg-[var(--muted)]/50 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
-                                    <th className="py-3.5 px-4">File Name</th>
-                                    <th className="py-3.5 px-4">Matter Reference</th>
-                                    <th className="py-3.5 px-4">Category</th>
-                                    <th className="py-3.5 px-4 whitespace-nowrap">Date Filed</th>
-                                    <th className="py-3.5 px-4 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[var(--border)]">
-                                {filteredDocs.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={5} className="p-10 text-center text-sm text-[var(--muted-foreground)]">
-                                            No documents match your current search or category filter.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filteredDocs.map((d: any) => {
-                                        const normalizedCategory = getNormalizedCategory(d.category);
-                                        const isCourtProcess = normalizedCategory === 'Court Processes';
-                                        const matterDisplay = getMatterDisplayName(d.matterId);
-                                        const rawFilingDate = getRawFilingDate(d);
-                                        const formattedDate = formatFilingDate(rawFilingDate);
 
-                                        return (
-                                            <tr
-                                                key={d._id || d.id}
-                                                className="hover:bg-[var(--muted)]/30 transition-colors group"
-                                            >
-                                                <td className="py-3.5 px-4 max-w-[280px]">
-                                                    <div className="flex items-center gap-3 min-w-0">
-                                                        <span
-                                                            className={`w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 border ${isCourtProcess
-                                                                ? 'bg-blue-500/10 border-blue-500/20'
-                                                                : 'bg-amber-500/10 border-amber-500/20'
-                                                                }`}
-                                                        >
-                                                            {isCourtProcess ? '⚖️' : '📎'}
-                                                        </span>
-                                                        <div className="min-w-0">
-                                                            <div className="font-medium text-[var(--foreground)] truncate" title={d.name}>
-                                                                {d.name}
-                                                            </div>
-                                                            <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mt-0.5 truncate">
-                                                                V.{d.currentVersion || 1} • {d.documentNumber || 'REF-DOC'}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </td>
-
-                                                <td className="py-3.5 px-4 max-w-[260px]">
-                                                    <div className="font-medium text-xs text-[var(--foreground)] truncate" title={matterDisplay}>
-                                                        {matterDisplay}
-                                                    </div>
-                                                    <div className="text-[11px] font-mono text-[var(--muted-foreground)] mt-0.5 truncate">
-                                                        {d.matterId || "Unlinked"}
-                                                    </div>
-                                                </td>
-
-                                                <td className="py-3.5 px-4 whitespace-nowrap">
-                                                    <span
-                                                        className={`text-xs px-2.5 py-1 rounded-full font-medium border inline-flex items-center gap-1.5 ${isCourtProcess
-                                                            ? 'bg-blue-500/10 text-blue-600 border-blue-500/30'
-                                                            : 'bg-amber-500/10 text-amber-600 border-amber-500/30'
-                                                            }`}
-                                                    >
-                                                        <span>{isCourtProcess ? '⚖️' : '📎'}</span>
-                                                        {normalizedCategory}
-                                                    </span>
-                                                </td>
-
-                                                <td className="py-3.5 px-4 whitespace-nowrap">
-                                                    <span className={`font-mono text-xs ${rawFilingDate ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'}`}>
-                                                        {formattedDate}
-                                                    </span>
-                                                </td>
-
-                                                <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                                                    {d.fileUrl ? (
-                                                        <button
-                                                            onClick={() => { setPreviewUrl(d.fileUrl); setPreviewName(d.name || d.documentNumber); }}
-                                                            className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs rounded-md font-medium shadow-sm hover:brightness-110 transition-all cursor-pointer"
-                                                        >
-                                                            Preview
-                                                        </button>
-                                                    ) : (
-                                                        <span className="inline-block px-3 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded-md font-medium text-xs border border-[var(--border)]">
-                                                            No File
-                                                        </span>
-                                                    )}
+                    {/* Documents Table */}
+                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                        {loading ? (
+                            <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
+                                Loading documents vault...
+                            </div>
+                        ) : docsList.length === 0 ? (
+                            <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
+                                {isLawyer
+                                    ? "No documents found for your assigned cases. Use '+ Upload Document' above to add documents to your cases."
+                                    : "No documents stored in the practice vault."}
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-sm border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[var(--border)] bg-[var(--muted)]/50 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                                            <th className="py-3.5 px-4">File Name</th>
+                                            <th className="py-3.5 px-4">Matter Reference</th>
+                                            <th className="py-3.5 px-4">Category</th>
+                                            <th className="py-3.5 px-4 whitespace-nowrap">Date Filed</th>
+                                            <th className="py-3.5 px-4 text-right">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[var(--border)]">
+                                        {filteredDocs.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={5}
+                                                    className="p-10 text-center text-sm text-[var(--muted-foreground)]"
+                                                >
+                                                    No documents match your current search or category filter.
                                                 </td>
                                             </tr>
-                                        );
-                                    })
-                                )}
-                            </tbody>
-                        </table>
+                                        ) : (
+                                            filteredDocs.map((d: any) => {
+                                                const normalizedCategory = getNormalizedCategory(d.category);
+                                                const isCourtProcess = normalizedCategory === "Court Processes";
+                                                const matterDisplay = getMatterDisplayName(d.matterId);
+                                                const rawFilingDate = getRawFilingDate(d);
+                                                const formattedDate = formatFilingDate(rawFilingDate);
+                                                const docPendingReqs = pendingByDocId.get((d._id || d.id)?.toString()) || [];
+
+                                                return (
+                                                    <tr
+                                                        key={d._id || d.id}
+                                                        className="hover:bg-[var(--muted)]/30 transition-colors group"
+                                                    >
+                                                        <td className="py-3.5 px-4 max-w-[300px]">
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <span
+                                                                    className={`w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 border ${
+                                                                        isCourtProcess
+                                                                            ? "bg-blue-500/10 border-blue-500/20"
+                                                                            : "bg-amber-500/10 border-amber-500/20"
+                                                                    }`}
+                                                                >
+                                                                    {isCourtProcess ? "⚖️" : "📎"}
+                                                                </span>
+                                                                <div className="min-w-0">
+                                                                    <div
+                                                                        className="font-medium text-[var(--foreground)] truncate"
+                                                                        title={d.name}
+                                                                    >
+                                                                        {d.name}
+                                                                    </div>
+                                                                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mt-0.5 truncate">
+                                                                        V.{d.currentVersion || 1} •{" "}
+                                                                        {d.documentNumber || "REF-DOC"}
+                                                                    </div>
+                                                                    {docPendingReqs.length > 0 && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => switchView("requests")}
+                                                                            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 transition-colors"
+                                                                        >
+                                                                            ⏳ {docPendingReqs.length} Pending{" "}
+                                                                            {docPendingReqs.length === 1
+                                                                                ? formatActionLabel(docPendingReqs[0].actionType).label
+                                                                                : "Requests"}
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </td>
+
+                                                        <td className="py-3.5 px-4 max-w-[240px]">
+                                                            <div
+                                                                className="font-medium text-xs text-[var(--foreground)] truncate"
+                                                                title={matterDisplay}
+                                                            >
+                                                                {matterDisplay}
+                                                            </div>
+                                                            <div className="text-[11px] font-mono text-[var(--muted-foreground)] mt-0.5 truncate">
+                                                                {d.matterId || "Unlinked"}
+                                                            </div>
+                                                        </td>
+
+                                                        <td className="py-3.5 px-4 whitespace-nowrap">
+                                                            <span
+                                                                className={`text-xs px-2.5 py-1 rounded-full font-medium border inline-flex items-center gap-1.5 ${
+                                                                    isCourtProcess
+                                                                        ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
+                                                                        : "bg-amber-500/10 text-amber-600 border-amber-500/30"
+                                                                }`}
+                                                            >
+                                                                <span>{isCourtProcess ? "⚖️" : "📎"}</span>
+                                                                {normalizedCategory}
+                                                            </span>
+                                                        </td>
+
+                                                        <td className="py-3.5 px-4 whitespace-nowrap">
+                                                            <span
+                                                                className={`font-mono text-xs ${
+                                                                    rawFilingDate
+                                                                        ? "text-[var(--foreground)]"
+                                                                        : "text-[var(--muted-foreground)]"
+                                                                }`}
+                                                            >
+                                                                {formattedDate}
+                                                            </span>
+                                                        </td>
+
+                                                        <td className="py-3.5 px-4 whitespace-nowrap text-right">
+                                                            <div className="inline-flex items-center gap-1.5">
+                                                                {d.fileUrl ? (
+                                                                    <button
+                                                                        onClick={() => {
+                                                                            setPreviewUrl(d.fileUrl);
+                                                                            setPreviewName(d.name || d.documentNumber);
+                                                                        }}
+                                                                        className="px-3 py-1.5 bg-[var(--primary)] text-white text-xs rounded-md font-medium shadow-sm hover:brightness-110 transition-all cursor-pointer"
+                                                                    >
+                                                                        Preview
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="inline-block px-2.5 py-1.5 bg-[var(--muted)] text-[var(--muted-foreground)] rounded-md font-medium text-xs border border-[var(--border)]">
+                                                                        No File
+                                                                    </span>
+                                                                )}
+                                                                <button
+                                                                    onClick={() =>
+                                                                        setAlterationTarget({
+                                                                            doc: d,
+                                                                            initialAction: "edit",
+                                                                        })
+                                                                    }
+                                                                    title="Request Edit, File Replacement, or Other Alteration"
+                                                                    className="px-2.5 py-1.5 text-xs rounded-md font-medium border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)] transition-colors cursor-pointer"
+                                                                >
+                                                                    Request Edit
+                                                                </button>
+                                                                <button
+                                                                    onClick={() =>
+                                                                        setAlterationTarget({
+                                                                            doc: d,
+                                                                            initialAction: "delete",
+                                                                        })
+                                                                    }
+                                                                    title="Request Document Deletion (Admin Approval Required)"
+                                                                    className="px-2.5 py-1.5 text-xs rounded-md font-medium border border-red-500/30 text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                                >
+                                                                    Request Delete
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
-                )}
-            </div>
+                </>
+            )}
+
+            {/* ──────────────────────── ALTERATION REQUESTS VIEW ──────────────────────── */}
+            {activeView === "requests" && (
+                <div className="space-y-4">
+                    {/* Request Filter Pills */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-1.5 p-1 bg-[var(--card)] border border-[var(--border)] rounded-lg">
+                            {(
+                                [
+                                    {
+                                        id: "pending",
+                                        label: `Pending (${alterationRequests.filter(r => r.status === "pending").length})`,
+                                    },
+                                    {
+                                        id: "approved",
+                                        label: `Approved (${alterationRequests.filter(r => r.status === "approved").length})`,
+                                    },
+                                    {
+                                        id: "rejected",
+                                        label: `Rejected (${alterationRequests.filter(r => r.status === "rejected").length})`,
+                                    },
+                                    { id: "all", label: `All (${alterationRequests.length})` },
+                                ] as const
+                            ).map(tab => (
+                                <button
+                                    key={tab.id}
+                                    onClick={() => setRequestFilter(tab.id)}
+                                    className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
+                                        requestFilter === tab.id
+                                            ? "bg-[var(--primary)] text-white shadow-sm"
+                                            : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <p className="text-xs text-[var(--muted-foreground)]">
+                            {isAdmin
+                                ? "Review proposed document alterations and approve or reject them. Approved changes apply immediately."
+                                : "Track the administrative approval status of your document alteration requests."}
+                        </p>
+                    </div>
+
+                    {filteredRequests.length === 0 ? (
+                        <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-12 text-center text-sm text-[var(--muted-foreground)]">
+                            {requestFilter === "pending"
+                                ? "No pending document alteration requests right now."
+                                : "No alteration requests match the selected filter."}
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {filteredRequests.map(req => {
+                                const actionMeta = formatActionLabel(req.actionType);
+                                const proposedEntries = Object.entries(req.proposedChanges || {}).filter(
+                                    ([key]) => key !== "fileUrl" && key !== "currentVersion",
+                                );
+                                const isBusy = processingRequestId === req._id;
+
+                                return (
+                                    <div
+                                        key={req._id}
+                                        className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 shadow-sm space-y-4"
+                                    >
+                                        {/* Top Row */}
+                                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                                            <div className="space-y-1.5">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span
+                                                        className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${actionMeta.classes}`}
+                                                    >
+                                                        {actionMeta.label}
+                                                    </span>
+                                                    <span
+                                                        className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${formatStatusBadge(req.status)}`}
+                                                    >
+                                                        {req.status}
+                                                    </span>
+                                                    <span className="text-xs font-mono text-[var(--muted-foreground)]">
+                                                        {req.documentNumber || "DOC"}
+                                                    </span>
+                                                </div>
+                                                <h3 className="text-base font-semibold text-[var(--foreground)]">
+                                                    {req.documentName || "Untitled Document"}
+                                                </h3>
+                                                <div className="text-xs text-[var(--muted-foreground)] flex flex-wrap gap-x-4 gap-y-1">
+                                                    <span>
+                                                        Matter:{" "}
+                                                        <strong className="text-[var(--foreground)]">
+                                                            {getMatterDisplayName(req.matterId)}
+                                                        </strong>
+                                                    </span>
+                                                    <span>
+                                                        Requested by:{" "}
+                                                        <strong className="text-[var(--foreground)]">
+                                                            {req.requestedByName}
+                                                        </strong>{" "}
+                                                        ({req.requestedByRole.replace("_", " ")})
+                                                    </span>
+                                                    {req.createdAt && (
+                                                        <span>
+                                                            Submitted: {new Date(req.createdAt).toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Actions */}
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                {req.status === "pending" && isAdmin && (
+                                                    <>
+                                                        <button
+                                                            disabled={isBusy}
+                                                            onClick={() => handleApproveRequest(req)}
+                                                            className="px-4 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-md shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors cursor-pointer"
+                                                        >
+                                                            {isBusy ? "Processing..." : "✓ Approve & Apply"}
+                                                        </button>
+                                                        <button
+                                                            disabled={isBusy}
+                                                            onClick={() => handleRejectRequest(req)}
+                                                            className="px-4 py-2 border border-red-500/40 text-red-500 text-xs font-semibold rounded-md hover:bg-red-500/10 disabled:opacity-50 transition-colors cursor-pointer"
+                                                        >
+                                                            ✕ Reject
+                                                        </button>
+                                                    </>
+                                                )}
+
+                                                {req.status === "pending" && !isAdmin && (
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="text-xs text-amber-500 font-medium">
+                                                            ⏳ Awaiting Admin Approval
+                                                        </span>
+                                                        <button
+                                                            disabled={isBusy}
+                                                            onClick={() => handleCancelRequest(req)}
+                                                            className="px-3 py-1.5 border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-red-500 hover:border-red-500/30 rounded-md transition-colors cursor-pointer"
+                                                        >
+                                                            Cancel
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Reason */}
+                                        <div className="p-3 rounded-lg bg-[var(--muted)]/40 border border-[var(--border)] text-xs">
+                                            <span className="font-mono uppercase tracking-wider text-[10px] text-[var(--muted-foreground)] block mb-1">
+                                                Reason Provided
+                                            </span>
+                                            <p className="text-[var(--foreground)]">{req.reason}</p>
+                                        </div>
+
+                                        {/* Proposed Changes / Delete Target */}
+                                        {req.actionType === "delete" ? (
+                                            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-xs text-red-500">
+                                                <strong>Requested Action:</strong> Permanently delete{" "}
+                                                <span className="font-mono">{req.documentName}</span> (
+                                                {req.previousValues?.originalFileName || req.documentNumber}) from the
+                                                vault.
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-2">
+                                                {proposedEntries.length > 0 && (
+                                                    <div className="rounded-lg border border-[var(--border)] overflow-hidden">
+                                                        <div className="bg-[var(--muted)]/50 px-3 py-2 text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+                                                            Proposed Changes
+                                                        </div>
+                                                        <div className="divide-y divide-[var(--border)] text-xs">
+                                                            {proposedEntries.map(([field, nextVal]) => (
+                                                                <div
+                                                                    key={field}
+                                                                    className="px-3 py-2 grid grid-cols-1 sm:grid-cols-3 gap-2 items-center"
+                                                                >
+                                                                    <span className="font-mono text-[11px] uppercase text-[var(--muted-foreground)]">
+                                                                        {field === "originalFileName"
+                                                                            ? "Replacement File"
+                                                                            : field === "filingdate"
+                                                                              ? "Filing Date"
+                                                                              : field === "alterationDetails"
+                                                                                ? "Alteration Details"
+                                                                                : field}
+                                                                    </span>
+                                                                    <span className="text-[var(--muted-foreground)] line-through truncate">
+                                                                        {renderDiffValue(
+                                                                            field,
+                                                                            req.previousValues?.[field],
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
+                                                                        → {renderDiffValue(field, nextVal)}
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {req.proposedChanges?.fileUrl && (
+                                                    <div className="flex items-center justify-between p-3 rounded-lg bg-purple-500/10 border border-purple-500/25 text-xs">
+                                                        <span className="text-purple-600 dark:text-purple-400 font-medium">
+                                                            📎 Staged replacement file ready for review (
+                                                            {req.proposedChanges.originalFileName || "Attachment"})
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPreviewUrl(req.proposedChanges?.fileUrl);
+                                                                setPreviewName(
+                                                                    `Proposed Replacement: ${req.proposedChanges?.originalFileName || req.documentName}`,
+                                                                );
+                                                            }}
+                                                            className="px-3 py-1 bg-purple-600 text-white rounded font-medium hover:bg-purple-700 transition-colors cursor-pointer"
+                                                        >
+                                                            Preview Staged File
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Review Footer */}
+                                        {req.status !== "pending" && (
+                                            <div className="pt-2 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] flex flex-wrap gap-x-4 gap-y-1">
+                                                {req.reviewedByName && (
+                                                    <span>
+                                                        Reviewed by:{" "}
+                                                        <strong className="text-[var(--foreground)]">
+                                                            {req.reviewedByName}
+                                                        </strong>
+                                                    </span>
+                                                )}
+                                                {req.reviewedAt && (
+                                                    <span>At: {new Date(req.reviewedAt).toLocaleString()}</span>
+                                                )}
+                                                {req.reviewNote && (
+                                                    <span>
+                                                        Note:{" "}
+                                                        <strong className="text-[var(--foreground)]">
+                                                            {req.reviewNote}
+                                                        </strong>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
