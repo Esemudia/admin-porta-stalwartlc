@@ -544,9 +544,77 @@ export async function payInvoice(id: string) {
     return res.json();
 }
 export async function fetchCommunications(params?: any) {
-    const queryStr = params ? '?' + new URLSearchParams(params).toString() : '';
-    const res = await fetch(`${API_BASE}/communications${queryStr}`);
+    const cleanParams: Record<string, string> = {};
+    if (params) {
+        Object.entries(params).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && v !== '') {
+                cleanParams[k] = String(v);
+            }
+        });
+    }
+    const queryStr = Object.keys(cleanParams).length > 0 ? '?' + new URLSearchParams(cleanParams).toString() : '';
+    const res = await fetch(`${API_BASE}/communications${queryStr}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch communications');
+    return res.json();
+}
+
+export interface ClientUpdatePayload {
+    clientId?: string;
+    clientIds?: string[] | 'all';
+    sendToAll?: boolean;
+    matterId?: string;
+    matterTitle?: string;
+    subject: string;
+    body: string;
+    sendMessage?: boolean;
+    sendEmail?: boolean;
+    includeRepresentative?: boolean;
+    cc?: string[];
+}
+
+export interface ClientUpdateResponse {
+    message: string;
+    totalClients: number;
+    messagesSaved: number;
+    emailsSent: number;
+    emailsFailed: number;
+    smtpConfigured: boolean;
+    emailProvider: string;
+    emailConfigHint?: string;
+    results: Array<{
+        clientId: string;
+        clientName: string;
+        email: string;
+        cc: string[];
+        messageId?: string;
+        messageSaved: boolean;
+        emailStatus: 'sent' | 'failed' | 'not_configured' | 'skipped';
+        emailError?: string;
+    }>;
+}
+
+export async function fetchEmailTransportStatus() {
+    const res = await fetch(`${API_BASE}/communications/email-status`, { headers: getAuthHeaders() });
+    if (!res.ok) return { configured: false, provider: 'none' };
+    return res.json();
+}
+
+export async function sendClientUpdate(payload: ClientUpdatePayload): Promise<ClientUpdateResponse> {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/communications/client-update`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            ...payload,
+            senderName: session?.name || 'Administration (Stalwart Law Consult)',
+            senderRole: session?.role,
+            from: session?.email || undefined,
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to send client update');
+    }
     return res.json();
 }
 export async function sendEmailCommunication(data: any) {

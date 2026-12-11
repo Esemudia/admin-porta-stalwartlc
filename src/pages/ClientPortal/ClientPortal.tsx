@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getSession, clearSession } from "../../auth";
-import { fetchMatters, fetchDocuments, uploadDocument } from "../../api";
+import { fetchMatters, fetchDocuments, uploadDocument, fetchCommunications, markCommunicationAsRead } from "../../api";
 import logo from "../../assets/logo.png";
 
 const fmt = (n: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(n);
@@ -15,6 +15,7 @@ export default function ClientPortal() {
   // Real API State
   const [cases, setCases] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Upload State
@@ -26,10 +27,18 @@ export default function ClientPortal() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [m, d] = await Promise.all([fetchMatters(), fetchDocuments()]);
+        const [m, d, comms] = await Promise.all([
+          fetchMatters(),
+          fetchDocuments(),
+          fetchCommunications({
+            clientId: session?.userId || undefined,
+            email: session?.email || undefined,
+          }).catch(() => [])
+        ]);
         // Filter by mock client ID or simply show all for MVP demonstration
         setCases(m);
         setDocuments(d);
+        setMessages(Array.isArray(comms) ? comms : []);
         if (m.length > 0) setUploadCaseId(m[0]._id);
       } catch (e) { console.error(e); } finally { setLoading(false); }
     }
@@ -54,8 +63,11 @@ export default function ClientPortal() {
     finally { setIsUploading(false); }
   }
 
+  const unreadCount = messages.filter((msg: any) => msg.isRead === false).length;
+
   const tabs = [
     { id: "overview", label: "Overview", icon: "◈" },
+    { id: "updates", label: `Messages & Updates${unreadCount > 0 ? ` (${unreadCount})` : ""}`, icon: "✉" },
     { id: "cases", label: "My Cases", icon: "⚖" },
     { id: "documents", label: "Documents", icon: "📄" },
     { id: "upload", label: "Upload File", icon: "📤" },
@@ -120,6 +132,13 @@ export default function ClientPortal() {
                 <div className="text-xs font-mono text-[var(--muted-foreground)] mb-3">Documents securely held</div>
                 <div className="text-2xl font-semibold text-[var(--primary)]">{documents.length}</div>
               </div>
+              <div
+                onClick={() => setTab("updates")}
+                className="p-5 bg-[var(--card)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)] transition-colors"
+              >
+                <div className="text-xs font-mono text-[var(--muted-foreground)] mb-3">Firm Updates &amp; Messages</div>
+                <div className="text-2xl font-semibold text-[var(--primary)]">{messages.length}</div>
+              </div>
             </div>
 
             <h2 className="font-serif text-xl font-semibold mb-4">Active Matters</h2>
@@ -137,6 +156,72 @@ export default function ClientPortal() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* MESSAGES & UPDATES */}
+        {tab === "updates" && (
+          <div>
+            <h1 className="font-serif text-3xl font-semibold mb-2">Messages &amp; Official Updates</h1>
+            <p className="text-sm text-[var(--muted-foreground)] mb-6">
+              Official updates sent to you by Stalwart Law Consult Administration (also delivered to your email).
+            </p>
+            {messages.length === 0 ? (
+              <div className="p-8 text-center text-sm border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
+                No updates or messages received yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {messages.map((msg: any) => (
+                  <div
+                    key={msg._id || msg.id}
+                    onClick={async () => {
+                      if (msg.isRead === false && (msg._id || msg.id)) {
+                        try {
+                          await markCommunicationAsRead(msg._id || msg.id);
+                          setMessages(prev =>
+                            prev.map(m => ((m._id || m.id) === (msg._id || msg.id) ? { ...m, isRead: true } : m))
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }
+                    }}
+                    className={`p-5 bg-[var(--card)] border rounded-lg shadow-sm space-y-3 transition-all ${
+                      msg.isRead === false ? "border-[var(--primary)]" : "border-[var(--border)]"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {msg.isRead === false && (
+                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-[var(--primary)] text-white">
+                              NEW
+                            </span>
+                          )}
+                          <h3 className="font-serif text-lg font-semibold text-[var(--foreground)]">
+                            {msg.subject || "Official Firm Update"}
+                          </h3>
+                        </div>
+                        <div className="text-xs text-[var(--muted-foreground)] mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                          <span>From: <strong className="text-[var(--foreground)]">{msg.senderName || msg.from || "Stalwart Administration"}</strong></span>
+                          {msg.matterTitle && <span>• Matter: <strong>{msg.matterTitle}</strong></span>}
+                          <span>• {fmtTs(msg.sentAt || msg.createdAt)}</span>
+                        </div>
+                      </div>
+                      {msg.emailStatus === "sent" && (
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
+                          📧 Also sent to email
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap leading-relaxed pt-2 border-t border-[var(--border)]">
+                      {msg.body || msg.message}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

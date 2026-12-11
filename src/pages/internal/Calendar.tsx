@@ -23,6 +23,13 @@ interface EventItem {
     attendees?: any[];
 }
 
+const toLocalDateKey = (d: Date): string => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+};
+
 export default function Calendar() {
     const [events, setEvents] = useState<EventItem[]>([]);
     const [matters, setMatters] = useState<any[]>([]);
@@ -43,15 +50,18 @@ export default function Calendar() {
     const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
     // Form state
-    const [formData, setFormData] = useState({
-        title: "",
-        type: "court_hearing",
-        matterId: "",
-        clientId: "",
-        startDate: new Date().toISOString().split("T")[0] + "T09:00",
-        endDate: new Date().toISOString().split("T")[0] + "T12:00",
-        location: "",
-        description: ""
+    const [formData, setFormData] = useState(() => {
+        const todayStr = toLocalDateKey(new Date());
+        return {
+            title: "",
+            type: "court_hearing",
+            matterId: "",
+            clientId: "",
+            startDate: `${todayStr}T09:00`,
+            endDate: `${todayStr}T12:00`,
+            location: "",
+            description: ""
+        };
     });
 
     const showToast = (text: string, type: "success" | "error" = "success") => {
@@ -122,9 +132,19 @@ export default function Calendar() {
 
     // Relative countdown
     const getCountdown = (dateStr: string) => {
-        const target = new Date(dateStr).getTime();
-        const now = new Date().setHours(0, 0, 0, 0);
-        const diffDays = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+        const targetDate = new Date(dateStr);
+        const targetMidnight = new Date(
+            targetDate.getFullYear(),
+            targetDate.getMonth(),
+            targetDate.getDate()
+        ).getTime();
+        const now = new Date();
+        const nowMidnight = new Date(
+            now.getFullYear(),
+            now.getMonth(),
+            now.getDate()
+        ).getTime();
+        const diffDays = Math.round((targetMidnight - nowMidnight) / (1000 * 60 * 60 * 24));
         if (diffDays === 0) return { text: "Today", isUrgent: true };
         if (diffDays === 1) return { text: "Tomorrow", isUrgent: true };
         if (diffDays < 0) return { text: `${Math.abs(diffDays)}d ago`, isUrgent: false, isPast: true };
@@ -200,10 +220,12 @@ export default function Calendar() {
     }, [year, month]);
 
     const getEventsForDay = (date: Date) => {
-        const dStr = date.toISOString().split("T")[0];
+        const dStr = toLocalDateKey(date);
         return filteredEvents.filter(ev => {
             try {
-                return new Date(ev.startDate).toISOString().split("T")[0] === dStr;
+                const evDate = new Date(ev.startDate);
+                if (Number.isNaN(evDate.getTime())) return false;
+                return toLocalDateKey(evDate) === dStr;
             } catch {
                 return false;
             }
@@ -212,9 +234,7 @@ export default function Calendar() {
 
     // Open create modal
     const handleOpenCreate = (prefillDate?: Date) => {
-        const dateStr = prefillDate
-            ? prefillDate.toISOString().split("T")[0]
-            : new Date().toISOString().split("T")[0];
+        const dateStr = toLocalDateKey(prefillDate || new Date());
 
         setFormData({
             title: "",

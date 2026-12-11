@@ -2,16 +2,21 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { fetchClients, createClient, updateClient } from "../../api";
 import { getSession } from "../../auth";
+import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 
 export default function ClientList() {
     const session = getSession();
     const isLawyer = session?.role === "lawyer";
+    const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
     const canAddClient = session?.role !== "lawyer";
 
     const [searchTerm, setSearchTerm] = useState("");
     const [clientsList, setClientsList] = useState<any[]>([]);
     const [isAdding, setIsAdding] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [updateModalOpen, setUpdateModalOpen] = useState(false);
+    const [updateTargetClient, setUpdateTargetClient] = useState<any | null>(null);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -131,7 +136,7 @@ export default function ClientList() {
 
         try {
             const payload: any = {
-                clientNumber: `STW-CL-00${clientsList.length + 10}`,
+                clientNumber: `SLC-CL-00${clientsList.length + 10}`,
                 type: formData.type.toLowerCase(),
                 email: formData.email,
                 phone: formData.phone
@@ -180,15 +185,52 @@ export default function ClientList() {
                             : "Manage all firm individuals and corporate clients."}
                     </p>
                 </div>
-                {canAddClient && (
-                    <button
-                        onClick={() => setIsAdding(true)}
-                        className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all"
-                    >
-                        + New Client
-                    </button>
-                )}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                    {isAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setUpdateTargetClient(null);
+                                setUpdateModalOpen(true);
+                            }}
+                            className="px-4 py-2 border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-sm font-medium rounded shadow-sm hover:bg-[var(--primary)] hover:text-white transition-all flex items-center gap-1.5"
+                        >
+                            <span>📨</span> Send Client Update
+                        </button>
+                    )}
+                    {canAddClient && (
+                        <button
+                            onClick={() => setIsAdding(true)}
+                            className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all"
+                        >
+                            + New Client
+                        </button>
+                    )}
+                </div>
             </div>
+
+            {toastMsg && (
+                <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
+                    <span>✓ {toastMsg}</span>
+                    <button onClick={() => setToastMsg(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
+
+            {/* Send Client Update (Message + Email) Modal */}
+            {updateModalOpen && (
+                <SendClientUpdateModal
+                    clients={clientsList}
+                    initialClient={updateTargetClient}
+                    onClose={() => {
+                        setUpdateModalOpen(false);
+                        setUpdateTargetClient(null);
+                    }}
+                    onSent={(res) => {
+                        setToastMsg(res.message);
+                        setTimeout(() => setToastMsg(null), 6000);
+                    }}
+                />
+            )}
 
             {/* Modal */}
             {isAdding && (
@@ -417,6 +459,19 @@ export default function ClientList() {
                                 </div>
                                 <div className="font-mono text-xs text-[var(--muted-foreground)]">{c.clientNumber}</div>
                                 <div className="text-right flex items-center justify-end gap-3 text-xs">
+                                    {isAdmin && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setUpdateTargetClient(c);
+                                                setUpdateModalOpen(true);
+                                            }}
+                                            className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline flex items-center gap-1"
+                                            title="Send in-app message and email update to this client"
+                                        >
+                                            <span>📨</span> Update
+                                        </button>
+                                    )}
                                     {canAddClient && (
                                         <button
                                             type="button"

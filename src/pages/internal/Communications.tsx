@@ -17,6 +17,7 @@ import {
     fetchUsers
 } from "../../api";
 import { getSession } from "../../auth";
+import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 
 interface AttachmentItem {
     name: string;
@@ -94,8 +95,11 @@ export default function Communications() {
 
     // Modals
     const [isComposeOpen, setIsComposeOpen] = useState(false);
+    const [isClientUpdateOpen, setIsClientUpdateOpen] = useState(false);
     const [isSimulateReceiveOpen, setIsSimulateReceiveOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const sessionInfo = getSession();
+    const isAdmin = sessionInfo?.role === "super_admin" || sessionInfo?.role === "exec_secretary";
 
     // Toast
     const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
@@ -665,7 +669,15 @@ export default function Communications() {
                 cc: composeForm.cc ? composeForm.cc.split(",").map(c => c.trim()).filter(Boolean) : []
             };
             const dispatched = await sendEmailCommunication(payload);
-            showToast(`Email dispatched via mail.stalwartlc.com to ${payload.to}`, "success");
+            if (dispatched?.emailStatus === "sent") {
+                showToast(`Message saved and email delivered to ${payload.to}`, "success");
+            } else if (dispatched?.emailStatus === "not_configured") {
+                showToast(`Message saved to ${payload.to} (set SMTP credentials in backend/.env to deliver external emails)`, "success");
+            } else if (dispatched?.emailStatus === "failed") {
+                showToast(`Message saved, but email delivery failed: ${dispatched.emailError || "SMTP error"}`, "error");
+            } else {
+                showToast(`Message dispatched to ${payload.to}`, "success");
+            }
             setIsComposeOpen(false);
             setComposeForm({
                 to: "",
@@ -740,6 +752,19 @@ export default function Communications() {
                 </div>
             )}
 
+            {/* Send Client Update Modal */}
+            {isClientUpdateOpen && (
+                <SendClientUpdateModal
+                    clients={clients}
+                    initialMatters={matters}
+                    onClose={() => setIsClientUpdateOpen(false)}
+                    onSent={async (res) => {
+                        showToast(res.message, res.emailsFailed > 0 && res.smtpConfigured ? "error" : "success");
+                        await loadData();
+                    }}
+                />
+            )}
+
             {/* Header Ribbon */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
                 <div>
@@ -759,6 +784,15 @@ export default function Communications() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                    {isAdmin && (
+                        <button
+                            onClick={() => setIsClientUpdateOpen(true)}
+                            className="px-3.5 py-2 bg-emerald-600 text-white text-xs font-semibold rounded-md shadow-sm hover:bg-emerald-700 transition-all flex items-center gap-1.5"
+                            title="Send an official update via both in-app message and email to one or more clients"
+                        >
+                            <span>📨</span> Send Client Update
+                        </button>
+                    )}
                     <button
                         onClick={() => setIsSimulateReceiveOpen(true)}
                         className="px-3.5 py-2 border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium rounded-md shadow-sm hover:border-[var(--accent)] hover:text-[var(--accent)] transition-all flex items-center gap-1.5"

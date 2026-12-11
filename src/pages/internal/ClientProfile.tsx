@@ -1,16 +1,21 @@
 import { useParams, Link } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { fetchClients, fetchMatters, updateClient } from "../../api";
+import { useEffect, useState, useCallback } from "react";
+import { fetchClients, fetchMatters, updateClient, fetchCommunications } from "../../api";
 import { getSession } from "../../auth";
+import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 
 export default function ClientProfile() {
     const session = getSession();
     const canEdit = session?.role !== "lawyer";
+    const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
     const { id } = useParams();
     const [client, setClient] = useState<any>(null);
     const [cases, setCases] = useState<any[]>([]);
+    const [updatesList, setUpdatesList] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
+    const [isSendingUpdate, setIsSendingUpdate] = useState(false);
+    const [updateToast, setUpdateToast] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
 
@@ -33,8 +38,21 @@ export default function ClientProfile() {
         country: ""
     });
 
+    const loadClientUpdates = useCallback(async (targetClient: any) => {
+        if (!targetClient) return;
+        try {
+            const comms = await fetchCommunications({
+                clientId: targetClient._id || targetClient.id,
+                email: targetClient.email || undefined
+            });
+            setUpdatesList(Array.isArray(comms) ? comms : []);
+        } catch (err) {
+            console.error("Failed to load client updates:", err);
+        }
+    }, []);
+
     useEffect(() => {
-        Promise.all([fetchClients(), fetchMatters()]).then(([allClients, allCases]) => {
+        Promise.all([fetchClients(), fetchMatters()]).then(async ([allClients, allCases]) => {
             const foundClient = allClients.find((c: any) => c._id === id || c.id === id);
             setClient(foundClient);
 
@@ -45,9 +63,10 @@ export default function ClientProfile() {
                     m.clientId === id
                 );
                 setCases(clientCases);
+                await loadClientUpdates(foundClient);
             }
         }).catch(err => console.error(err)).finally(() => setLoading(false));
-    }, [id]);
+    }, [id, loadClientUpdates]);
 
     const handleOpenEdit = () => {
         if (!client) return;
@@ -139,17 +158,49 @@ export default function ClientProfile() {
 
     return (
         <div className="max-w-6xl mx-auto space-y-6 pb-10 relative">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-3">
                 <Link to="/internal/clients" className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:underline text-sm font-medium">← Back to Clients</Link>
-                {canEdit && (
-                    <button
-                        onClick={handleOpenEdit}
-                        className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all flex items-center gap-2"
-                    >
-                        <span>✏️</span> Edit Client Details
-                    </button>
-                )}
+                <div className="flex items-center gap-2.5">
+                    {isAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => setIsSendingUpdate(true)}
+                            className="px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded shadow-sm hover:bg-emerald-700 transition-all flex items-center gap-2"
+                        >
+                            <span>📨</span> Send Update (Message &amp; Email)
+                        </button>
+                    )}
+                    {canEdit && (
+                        <button
+                            onClick={handleOpenEdit}
+                            className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all flex items-center gap-2"
+                        >
+                            <span>✏️</span> Edit Client Details
+                        </button>
+                    )}
+                </div>
             </div>
+
+            {updateToast && (
+                <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
+                    <span>✓ {updateToast}</span>
+                    <button onClick={() => setUpdateToast(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
+
+            {isSendingUpdate && client && (
+                <SendClientUpdateModal
+                    clients={[client]}
+                    initialClient={client}
+                    initialMatters={cases}
+                    onClose={() => setIsSendingUpdate(false)}
+                    onSent={async (res) => {
+                        setUpdateToast(res.message);
+                        setTimeout(() => setUpdateToast(null), 6000);
+                        await loadClientUpdates(client);
+                    }}
+                />
+            )}
 
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden flex flex-col md:flex-row">
                 {/* Profile Header */}
@@ -449,6 +500,79 @@ export default function ClientProfile() {
                                     <span className="text-xs text-[var(--muted-foreground)] hover:underline">View Workspace →</span>
                                 </div>
                             </Link>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Client Updates & Message History */}
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 className="font-serif text-xl font-semibold text-[var(--foreground)]">Client Updates &amp; Messages ({updatesList.length})</h3>
+                        <p className="text-sm text-[var(--muted-foreground)] mt-1">History of official updates and emails dispatched to this client.</p>
+                    </div>
+                    {isAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => setIsSendingUpdate(true)}
+                            className="px-3.5 py-1.5 text-xs font-medium rounded bg-[var(--primary)] text-white hover:brightness-110 transition-all shrink-0"
+                        >
+                            + New Update
+                        </button>
+                    )}
+                </div>
+
+                {updatesList.length === 0 ? (
+                    <div className="p-10 text-center text-sm text-[var(--muted-foreground)]">
+                        No updates or messages have been sent to this client yet.
+                    </div>
+                ) : (
+                    <div className="divide-y divide-[var(--border)]">
+                        {updatesList.map((msg: any) => (
+                            <div key={msg._id || msg.id} className="p-5 space-y-2 hover:bg-[var(--muted)]/20 transition-colors">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                    <div>
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <h4 className="font-semibold text-sm text-[var(--foreground)]">{msg.subject || "Client Update"}</h4>
+                                            {msg.matterTitle && (
+                                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+                                                    ⚖️ {msg.matterTitle}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="text-xs text-[var(--muted-foreground)] mt-0.5 flex flex-wrap gap-x-3">
+                                            <span>From: <strong className="text-[var(--foreground)]">{msg.senderName || msg.from}</strong></span>
+                                            <span>To: <span className="font-mono">{msg.to}</span></span>
+                                            {Array.isArray(msg.cc) && msg.cc.length > 0 && (
+                                                <span>CC: <span className="font-mono">{msg.cc.join(", ")}</span></span>
+                                            )}
+                                            <span>{new Date(msg.sentAt || msg.createdAt).toLocaleString()}</span>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-500 border border-blue-500/30">
+                                            💬 Message
+                                        </span>
+                                        {msg.emailStatus === "sent" ? (
+                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                                                📧 Email Sent
+                                            </span>
+                                        ) : msg.emailStatus === "not_configured" ? (
+                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30" title={msg.emailError || "SMTP not configured"}>
+                                                ⚠️ SMTP Pending
+                                            </span>
+                                        ) : msg.emailStatus === "failed" ? (
+                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-500/15 text-red-500 border border-red-500/30" title={msg.emailError || "Email delivery failed"}>
+                                                ✕ Email Failed
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                                <p className="text-sm text-[var(--foreground)]/90 whitespace-pre-wrap bg-[var(--muted)]/30 p-3 rounded border border-[var(--border)]">
+                                    {msg.body || msg.message}
+                                </p>
+                            </div>
                         ))}
                     </div>
                 )}
