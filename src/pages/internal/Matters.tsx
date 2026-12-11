@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getSession } from "../../auth";
 import { fetchMatters, fetchClients, fetchUsers, createMatter, updateMatter } from "../../api";
+import { COURTS, NIGERIAN_STATES } from "../../data";
 
 export default function Matters() {
     const session = getSession();
@@ -9,6 +10,7 @@ export default function Matters() {
     const isLawyer = session?.role === 'lawyer';
 
     const [searchTerm, setSearchTerm] = useState("");
+    const [stateFilter, setStateFilter] = useState("all");
     const [casesList, setCasesList] = useState<any[]>([]);
     const [firmLawyers, setFirmLawyers] = useState<any[]>([]);
     const [clientsList, setClientsList] = useState<any[]>([]);
@@ -21,6 +23,7 @@ export default function Matters() {
         attorney: "",
         matterType: "Litigation",
         court: "Federal High Court",
+        state: "Lagos",
         suitNumber: ""
     });
 
@@ -54,6 +57,7 @@ export default function Matters() {
                     caseNumber: doc.matterNumber || "SLC/2026/00XX",
                     suitNumber: doc.suitNumber || doc.court?.suitNumber || doc.court?.caseNumber || "",
                     court: doc.courtName || doc.court?.name || "",
+                    state: doc.state || doc.court?.location || "",
                     matterType: doc.matterType || "Litigation",
                     title: doc.title,
                     clientName: c.find((client: any) => client._id === doc.clientId)?.firstName || "Unknown Client",
@@ -86,8 +90,10 @@ export default function Matters() {
                 matterType: newMatter.matterType,
                 suitNumber: newMatter.suitNumber,
                 courtName: newMatter.court,
+                state: newMatter.state,
                 court: {
                     name: newMatter.court,
+                    location: newMatter.state,
                     suitNumber: newMatter.suitNumber,
                     caseNumber: newMatter.suitNumber
                 },
@@ -220,12 +226,25 @@ export default function Matters() {
                                             onChange={(e) => setNewMatter({ ...newMatter, court: e.target.value })}
                                             className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                         >
-                                            <option value="State High Court">State High Court</option>
-                                            <option value="Federal High Court">Federal High Court</option>
-                                            <option value="Court of Appeal">Court of Appeal</option>
-                                            <option value="Supreme Court">Supreme Court</option>
+                                            {COURTS.map(c => (
+                                                <option key={c} value={c}>{c}</option>
+                                            ))}
                                         </select>
                                     </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction *</label>
+                                    <select
+                                        required
+                                        value={newMatter.state}
+                                        onChange={(e) => setNewMatter({ ...newMatter, state: e.target.value })}
+                                        className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
+                                    >
+                                        <option value="">Select State...</option>
+                                        {NIGERIAN_STATES.map(st => (
+                                            <option key={st} value={st}>{st}</option>
+                                        ))}
+                                    </select>
                                 </div>
                             </div>
 
@@ -252,17 +271,27 @@ export default function Matters() {
                 </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-4 mb-6">
+            <div className="flex flex-col sm:flex-row gap-3 mb-6">
                 <div className="flex-1 relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] opacity-70">🔍</span>
                     <input
                         type="text"
-                        placeholder="Search matters by ID, Suit Number, Court, title, or client..."
+                        placeholder="Search matters by ID, Suit Number, Court, State, title, or client..."
                         className="w-full bg-[var(--card)] border border-[var(--border)] rounded-md pl-10 pr-4 py-2 text-sm outline-none focus:border-[var(--primary)] transition-colors"
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
+                <select
+                    value={stateFilter}
+                    onChange={e => setStateFilter(e.target.value)}
+                    className="sm:w-52 bg-[var(--card)] border border-[var(--border)] rounded-md px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                >
+                    <option value="all">📍 All States</option>
+                    {NIGERIAN_STATES.map(st => (
+                        <option key={st} value={st}>{st}</option>
+                    ))}
+                </select>
             </div>
 
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
@@ -288,12 +317,16 @@ export default function Matters() {
                 ) : (
                     casesList
                         .filter((c: any) => {
+                            if (stateFilter !== "all" && (c.state || "").toLowerCase() !== stateFilter.toLowerCase()) {
+                                return false;
+                            }
                             const term = searchTerm.toLowerCase();
                             return (c.title || '').toLowerCase().includes(term) ||
                                 (c.clientName || '').toLowerCase().includes(term) ||
                                 (c.caseNumber || '').toLowerCase().includes(term) ||
                                 (c.suitNumber || '').toLowerCase().includes(term) ||
                                 (c.court || '').toLowerCase().includes(term) ||
+                                (c.state || '').toLowerCase().includes(term) ||
                                 (c.attorney || '').toLowerCase().includes(term);
                         })
                         .map((c: any) => (
@@ -310,6 +343,11 @@ export default function Matters() {
                                         {c.court && (
                                             <span className="text-[10px] font-medium text-[var(--muted-foreground)] bg-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--border)]">
                                                 🏛️ {c.court}
+                                            </span>
+                                        )}
+                                        {c.state && (
+                                            <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded border border-blue-500/25">
+                                                📍 {c.state}
                                             </span>
                                         )}
                                     </div>

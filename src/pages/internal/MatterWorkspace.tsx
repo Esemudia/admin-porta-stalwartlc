@@ -5,7 +5,7 @@ import { getSession } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
 import DocumentAlterationModal from "../../components/DocumentAlterationModal";
-import { COURTS, DOCUMENT_CATEGORIES } from "../../data";
+import { COURTS, DOCUMENT_CATEGORIES, NIGERIAN_STATES } from "../../data";
 export default function MatterWorkspace() {
     const session = getSession();
     const isAdmin = session?.role === 'super_admin' || session?.role === 'exec_secretary';
@@ -21,6 +21,7 @@ export default function MatterWorkspace() {
         status: "active",
         matterType: "Litigation",
         court: "Federal High Court",
+        state: "",
         suitNumber: ""
     });
 
@@ -208,9 +209,11 @@ export default function MatterWorkspace() {
                 matterType: matterSettings.matterType,
                 suitNumber: matterSettings.suitNumber,
                 courtName: matterSettings.court,
+                state: matterSettings.state,
                 court: {
                     ...(matter.court || {}),
                     name: matterSettings.court,
+                    location: matterSettings.state,
                     suitNumber: matterSettings.suitNumber,
                     caseNumber: matterSettings.suitNumber
                 }
@@ -264,6 +267,11 @@ export default function MatterWorkspace() {
                                 🏛️ {matter.courtName || matter.court?.name}
                             </span>
                         )}
+                        {(matter.state || matter.court?.location) && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-medium bg-sky-400/20 text-sky-100 border border-sky-300/30">
+                                📍 {matter.state || matter.court?.location}
+                            </span>
+                        )}
                     </div>
                     <h1 className="font-serif text-3xl font-semibold mb-3 max-w-2xl">{matter.title}</h1>
                     <div className="flex flex-wrap gap-4 text-sm text-white/80 font-mono">
@@ -305,6 +313,7 @@ export default function MatterWorkspace() {
                                 status: matter.status || "active",
                                 matterType: matter.matterType || "Litigation",
                                 court: matter.courtName || matter.court?.name || "Federal High Court",
+                                state: matter.state || matter.court?.location || "",
                                 suitNumber: matter.suitNumber || matter.court?.suitNumber || matter.court?.caseNumber || ""
                             });
                             setIsEditingSettings(true);
@@ -897,6 +906,15 @@ export default function MatterWorkspace() {
                                         <select value={matterSettings.court} onChange={e => setMatterSettings({ ...matterSettings, court: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
                                             {COURTS.map(c => (
                                                 <option key={c} value={c}>{c}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction</label>
+                                        <select value={matterSettings.state} onChange={e => setMatterSettings({ ...matterSettings, state: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
+                                            <option value="">Select State...</option>
+                                            {NIGERIAN_STATES.map(st => (
+                                                <option key={st} value={st}>{st}</option>
                                             ))}
                                         </select>
                                     </div>
