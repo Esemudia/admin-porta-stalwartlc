@@ -447,8 +447,8 @@ export default function Billing() {
             {toast && (
                 <div
                     className={`fixed top-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-[70] px-4 py-3 rounded-lg shadow-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-3 ${toast.type === "success"
-                            ? "bg-emerald-800 text-white border border-emerald-600"
-                            : "bg-rose-800 text-white border border-rose-600"
+                        ? "bg-emerald-800 text-white border border-emerald-600"
+                        : "bg-rose-800 text-white border border-rose-600"
                         }`}
                 >
                     <span className="shrink-0">{toast.type === "success" ? "✓" : "⚠️"}</span>
@@ -489,8 +489,8 @@ export default function Billing() {
                         <button
                             onClick={() => setCurrency("NGN")}
                             className={`px-2.5 py-1 rounded transition-colors ${currency === "NGN"
-                                    ? "bg-[var(--primary)] text-white font-semibold"
-                                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                ? "bg-[var(--primary)] text-white font-semibold"
+                                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                 }`}
                         >
                             ₦ NGN
@@ -498,8 +498,8 @@ export default function Billing() {
                         <button
                             onClick={() => setCurrency("USD")}
                             className={`px-2.5 py-1 rounded transition-colors ${currency === "USD"
-                                    ? "bg-[var(--primary)] text-white font-semibold"
-                                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                ? "bg-[var(--primary)] text-white font-semibold"
+                                : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                 }`}
                         >
                             $ USD
@@ -665,8 +665,8 @@ export default function Billing() {
                                 key={s}
                                 onClick={() => setStatusFilter(s)}
                                 className={`px-2.5 sm:px-3 py-1.5 rounded capitalize whitespace-nowrap transition-all ${statusFilter === s
-                                        ? "bg-[var(--primary)] text-white font-semibold shadow-xs"
-                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                    ? "bg-[var(--primary)] text-white font-semibold shadow-xs"
+                                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                     }`}
                             >
                                 {s}
@@ -765,12 +765,12 @@ export default function Billing() {
                                                     </button>
                                                     <span
                                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold capitalize ${effStatus === "paid"
-                                                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                                                : effStatus === "overdue"
-                                                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
-                                                                    : effStatus === "partial"
-                                                                        ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                                                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                                                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                            : effStatus === "overdue"
+                                                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                                                : effStatus === "partial"
+                                                                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                                                    : "bg-amber-50 text-amber-700 border border-amber-200"
                                                             }`}
                                                     >
                                                         {effStatus}
@@ -862,200 +862,200 @@ export default function Billing() {
                         {/* Desktop Table View (>= lg) */}
                         <div className="hidden lg:block overflow-x-auto">
                             <table className="w-full text-left text-sm border-collapse">
-                            <thead>
-                                <tr className="border-b border-[var(--border)] bg-[var(--muted)]/40 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
-                                    <th className="py-3.5 px-4 font-semibold">Status</th>
-                                    <th className="py-3.5 px-4 font-semibold">Invoice #</th>
-                                    <th className="py-3.5 px-4 font-semibold">Client</th>
-                                    <th className="py-3.5 px-4 font-semibold">Matter Reference</th>
-                                    <th className="py-3.5 px-4 font-semibold">Description</th>
-                                    <th className="py-3.5 px-4 font-semibold">Due Date</th>
-                                    <th className="py-3.5 px-4 font-semibold text-right">Fee / Balance</th>
-                                    <th className="py-3.5 px-4 font-semibold text-center">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[var(--border)]">
-                                {filteredInvoices.map((inv) => {
-                                    const effStatus = getEffectiveStatus(inv);
-                                    const paidAmt = getAmountPaid(inv);
-                                    const outstandingAmt = getOutstandingBalance(inv);
-                                    const clientObj = getClientObj(inv.clientId);
-                                    const clientName = getClientName(inv.clientId);
-                                    const matterObj = getMatterObj(inv.caseId);
-                                    const matterName = getMatterName(inv.caseId);
-                                    const isDueOverdue = effStatus === "overdue";
+                                <thead>
+                                    <tr className="border-b border-[var(--border)] bg-[var(--muted)]/40 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+                                        <th className="py-3.5 px-4 font-semibold">Status</th>
+                                        <th className="py-3.5 px-4 font-semibold">Invoice #</th>
+                                        <th className="py-3.5 px-4 font-semibold">Client</th>
+                                        <th className="py-3.5 px-4 font-semibold">Matter Reference</th>
+                                        <th className="py-3.5 px-4 font-semibold">Description</th>
+                                        <th className="py-3.5 px-4 font-semibold">Due Date</th>
+                                        <th className="py-3.5 px-4 font-semibold text-right">Fee / Balance</th>
+                                        <th className="py-3.5 px-4 font-semibold text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[var(--border)]">
+                                    {filteredInvoices.map((inv) => {
+                                        const effStatus = getEffectiveStatus(inv);
+                                        const paidAmt = getAmountPaid(inv);
+                                        const outstandingAmt = getOutstandingBalance(inv);
+                                        const clientObj = getClientObj(inv.clientId);
+                                        const clientName = getClientName(inv.clientId);
+                                        const matterObj = getMatterObj(inv.caseId);
+                                        const matterName = getMatterName(inv.caseId);
+                                        const isDueOverdue = effStatus === "overdue";
 
-                                    return (
-                                        <tr
-                                            key={inv._id || inv.id}
-                                            className="hover:bg-[var(--muted)]/30 transition-colors group"
-                                        >
-                                            {/* Status Badge */}
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                                <span
-                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono font-medium capitalize ${effStatus === "paid"
+                                        return (
+                                            <tr
+                                                key={inv._id || inv.id}
+                                                className="hover:bg-[var(--muted)]/30 transition-colors group"
+                                            >
+                                                {/* Status Badge */}
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono font-medium capitalize ${effStatus === "paid"
                                                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                                             : effStatus === "overdue"
                                                                 ? "bg-rose-50 text-rose-700 border border-rose-200"
                                                                 : effStatus === "partial"
                                                                     ? "bg-blue-50 text-blue-700 border border-blue-200"
                                                                     : "bg-amber-50 text-amber-700 border border-amber-200"
-                                                        }`}
-                                                >
-                                                    <span
-                                                        className={`w-1.5 h-1.5 rounded-full ${effStatus === "paid"
+                                                            }`}
+                                                    >
+                                                        <span
+                                                            className={`w-1.5 h-1.5 rounded-full ${effStatus === "paid"
                                                                 ? "bg-emerald-500"
                                                                 : effStatus === "overdue"
                                                                     ? "bg-rose-500"
                                                                     : effStatus === "partial"
                                                                         ? "bg-blue-500"
                                                                         : "bg-amber-500"
-                                                            }`}
-                                                    />
-                                                    {effStatus}
-                                                </span>
-                                            </td>
-
-                                            {/* Invoice Number */}
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                                <button
-                                                    onClick={() => setViewingInvoice(inv)}
-                                                    className="font-mono text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-1"
-                                                >
-                                                    {inv.invoiceNumber}
-                                                </button>
-                                            </td>
-
-                                            {/* Client */}
-                                            <td className="py-3.5 px-4">
-                                                <div className="font-medium text-[var(--foreground)] leading-tight">
-                                                    {clientObj?._id ? (
-                                                        <Link
-                                                            to={`/internal/clients/${clientObj._id}`}
-                                                            className="hover:underline hover:text-[var(--primary)]"
-                                                        >
-                                                            {clientName}
-                                                        </Link>
-                                                    ) : (
-                                                        clientName
-                                                    )}
-                                                </div>
-                                                {clientObj?.companyName && clientObj?.companyName !== clientName && (
-                                                    <div className="text-[11px] text-[var(--muted-foreground)]">
-                                                        {clientObj.companyName}
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            {/* Matter Reference */}
-                                            <td className="py-3.5 px-4">
-                                                {matterObj ? (
-                                                    <Link
-                                                        to={`/internal/matters/${matterObj._id || matterObj.id}`}
-                                                        className="font-serif text-xs text-[var(--foreground)] hover:text-[var(--primary)] hover:underline block max-w-xs truncate"
-                                                        title={matterObj.title}
-                                                    >
-                                                        {matterName}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="text-xs text-[var(--muted-foreground)]">—</span>
-                                                )}
-                                                {matterObj?.matterNumber && (
-                                                    <span className="font-mono text-[10px] text-[var(--muted-foreground)] block">
-                                                        {matterObj.matterNumber}
+                                                                }`}
+                                                        />
+                                                        {effStatus}
                                                     </span>
-                                                )}
-                                            </td>
+                                                </td>
 
-                                            {/* Description */}
-                                            <td className="py-3.5 px-4 max-w-xs">
-                                                <span
-                                                    className="text-xs text-[var(--foreground)] line-clamp-1"
-                                                    title={inv.description}
-                                                >
-                                                    {inv.description || "General Legal Retainer"}
-                                                </span>
-                                            </td>
-
-                                            {/* Due Date */}
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                                <div
-                                                    className={`text-xs font-mono ${isDueOverdue ? "text-rose-600 font-bold" : "text-[var(--muted-foreground)]"
-                                                        }`}
-                                                >
-                                                    {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}
-                                                </div>
-                                                {isDueOverdue && (
-                                                    <div className="text-[10px] text-rose-500 font-semibold uppercase tracking-wider">
-                                                        Past Due
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            {/* Amount & Outstanding Balance */}
-                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                                <div className="font-mono text-sm font-bold text-[var(--foreground)]">
-                                                    {formatMoney(Number(inv.amount))}
-                                                </div>
-                                                {paidAmt > 0 && outstandingAmt > 0 && (
-                                                    <div className="text-[11px] font-mono mt-0.5 space-y-0.5">
-                                                        <div className="text-emerald-600">Paid: {formatMoney(paidAmt)}</div>
-                                                        <div className="text-amber-600 font-semibold">Bal: {formatMoney(outstandingAmt)}</div>
-                                                    </div>
-                                                )}
-                                            </td>
-
-                                            {/* Actions */}
-                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                                                <div className="flex items-center justify-center gap-1.5">
+                                                {/* Invoice Number */}
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
                                                     <button
                                                         onClick={() => setViewingInvoice(inv)}
-                                                        title="View Statement & Receipt"
-                                                        className="px-2 py-1 text-xs bg-[var(--background)] border border-[var(--border)] rounded text-[var(--foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors"
+                                                        className="font-mono text-xs font-bold text-[var(--primary)] hover:underline flex items-center gap-1"
                                                     >
-                                                        📄 View
+                                                        {inv.invoiceNumber}
                                                     </button>
+                                                </td>
 
-                                                    {outstandingAmt > 0 && (
-                                                        <button
-                                                            onClick={() => handleOpenPartPayment(inv)}
-                                                            title="Deduct Client Part Payment from Outstanding Fee"
-                                                            className="px-2 py-1 text-xs bg-blue-50 text-blue-700 border border-blue-300 rounded hover:bg-blue-100 transition-colors font-medium"
-                                                        >
-                                                            💵 Part Pay
-                                                        </button>
+                                                {/* Client */}
+                                                <td className="py-3.5 px-4">
+                                                    <div className="font-medium text-[var(--foreground)] leading-tight">
+                                                        {clientObj?._id ? (
+                                                            <Link
+                                                                to={`/internal/clients/${clientObj._id}`}
+                                                                className="hover:underline hover:text-[var(--primary)]"
+                                                            >
+                                                                {clientName}
+                                                            </Link>
+                                                        ) : (
+                                                            clientName
+                                                        )}
+                                                    </div>
+                                                    {clientObj?.companyName && clientObj?.companyName !== clientName && (
+                                                        <div className="text-[11px] text-[var(--muted-foreground)]">
+                                                            {clientObj.companyName}
+                                                        </div>
                                                     )}
+                                                </td>
 
-                                                    {effStatus !== "paid" && (
-                                                        <button
-                                                            onClick={() => handleMarkPaid(inv)}
-                                                            title="Mark Full Remaining Balance as Paid"
-                                                            className="px-2 py-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 rounded hover:bg-emerald-100 transition-colors font-medium"
+                                                {/* Matter Reference */}
+                                                <td className="py-3.5 px-4">
+                                                    {matterObj ? (
+                                                        <Link
+                                                            to={`/internal/matters/${matterObj._id || matterObj.id}`}
+                                                            className="font-serif text-xs text-[var(--foreground)] hover:text-[var(--primary)] hover:underline block max-w-xs truncate"
+                                                            title={matterObj.title}
                                                         >
-                                                            ✓ Mark Paid
-                                                        </button>
+                                                            {matterName}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="text-xs text-[var(--muted-foreground)]">—</span>
                                                     )}
+                                                    {matterObj?.matterNumber && (
+                                                        <span className="font-mono text-[10px] text-[var(--muted-foreground)] block">
+                                                            {matterObj.matterNumber}
+                                                        </span>
+                                                    )}
+                                                </td>
 
-                                                    <button
-                                                        onClick={() => handleOpenEdit(inv)}
-                                                        title="Edit Invoice"
-                                                        className="p-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded hover:bg-[var(--muted)] transition-colors"
+                                                {/* Description */}
+                                                <td className="py-3.5 px-4 max-w-xs">
+                                                    <span
+                                                        className="text-xs text-[var(--foreground)] line-clamp-1"
+                                                        title={inv.description}
                                                     >
-                                                        ✏️
-                                                    </button>
+                                                        {inv.description || "General Legal Retainer"}
+                                                    </span>
+                                                </td>
 
-                                                    <button
-                                                        onClick={() => setDeletingId(inv._id || inv.id || "")}
-                                                        title="Delete Invoice"
-                                                        className="p-1 text-xs text-rose-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
+                                                {/* Due Date */}
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    <div
+                                                        className={`text-xs font-mono ${isDueOverdue ? "text-rose-600 font-bold" : "text-[var(--muted-foreground)]"
+                                                            }`}
                                                     >
-                                                        🗑️
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
+                                                        {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}
+                                                    </div>
+                                                    {isDueOverdue && (
+                                                        <div className="text-[10px] text-rose-500 font-semibold uppercase tracking-wider">
+                                                            Past Due
+                                                        </div>
+                                                    )}
+                                                </td>
+
+                                                {/* Amount & Outstanding Balance */}
+                                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                    <div className="font-mono text-sm font-bold text-[var(--foreground)]">
+                                                        {formatMoney(Number(inv.amount))}
+                                                    </div>
+                                                    {paidAmt > 0 && outstandingAmt > 0 && (
+                                                        <div className="text-[11px] font-mono mt-0.5 space-y-0.5">
+                                                            <div className="text-emerald-600">Paid: {formatMoney(paidAmt)}</div>
+                                                            <div className="text-amber-600 font-semibold">Bal: {formatMoney(outstandingAmt)}</div>
+                                                        </div>
+                                                    )}
+                                                </td>
+
+                                                {/* Actions */}
+                                                <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        <button
+                                                            onClick={() => setViewingInvoice(inv)}
+                                                            title="View Statement & Receipt"
+                                                            className="px-2 py-1 text-xs bg-[var(--background)] border border-[var(--border)] rounded text-[var(--foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors"
+                                                        >
+                                                            📄 View
+                                                        </button>
+
+                                                        {outstandingAmt > 0 && (
+                                                            <button
+                                                                onClick={() => handleOpenPartPayment(inv)}
+                                                                title="Deduct Client Part Payment from Outstanding Fee"
+                                                                className="px-2 py-1 text-xs bg-blue-50 text-blue-700 border border-blue-300 rounded hover:bg-blue-100 transition-colors font-medium"
+                                                            >
+                                                                💵 Part Pay
+                                                            </button>
+                                                        )}
+
+                                                        {effStatus !== "paid" && (
+                                                            <button
+                                                                onClick={() => handleMarkPaid(inv)}
+                                                                title="Mark Full Remaining Balance as Paid"
+                                                                className="px-2 py-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 rounded hover:bg-emerald-100 transition-colors font-medium"
+                                                            >
+                                                                ✓ Mark Paid
+                                                            </button>
+                                                        )}
+
+                                                        <button
+                                                            onClick={() => handleOpenEdit(inv)}
+                                                            title="Edit Invoice"
+                                                            className="p-1 text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded hover:bg-[var(--muted)] transition-colors"
+                                                        >
+                                                            ✏️
+                                                        </button>
+
+                                                        <button
+                                                            onClick={() => setDeletingId(inv._id || inv.id || "")}
+                                                            title="Delete Invoice"
+                                                            className="p-1 text-xs text-rose-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors"
+                                                        >
+                                                            🗑️
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -1688,12 +1688,12 @@ export default function Billing() {
                                     <div className="sm:mt-1">
                                         <span
                                             className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider ${getEffectiveStatus(viewingInvoice) === "paid"
-                                                    ? "bg-emerald-100 text-emerald-800"
-                                                    : getEffectiveStatus(viewingInvoice) === "overdue"
-                                                        ? "bg-rose-100 text-rose-800"
-                                                        : getEffectiveStatus(viewingInvoice) === "partial"
-                                                            ? "bg-blue-100 text-blue-800"
-                                                            : "bg-amber-100 text-amber-800"
+                                                ? "bg-emerald-100 text-emerald-800"
+                                                : getEffectiveStatus(viewingInvoice) === "overdue"
+                                                    ? "bg-rose-100 text-rose-800"
+                                                    : getEffectiveStatus(viewingInvoice) === "partial"
+                                                        ? "bg-blue-100 text-blue-800"
+                                                        : "bg-amber-100 text-amber-800"
                                                 }`}
                                         >
                                             {getEffectiveStatus(viewingInvoice)}
@@ -1829,16 +1829,16 @@ export default function Billing() {
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4 text-slate-700 font-mono text-[11px] pt-1">
                                     <div>
-                                        <span className="text-slate-400">Bank Name:</span> First Bank of Nigeria
+                                        <span className="text-slate-400">Bank Name:</span> Zenith Bank
                                     </div>
                                     <div>
-                                        <span className="text-slate-400">Account Name:</span> Stalwart Law Consult Clients Account
+                                        <span className="text-slate-400">Account Name:</span> Stalwart Law Consult
                                     </div>
                                     <div>
-                                        <span className="text-slate-400">Account No:</span> 2038948190
+                                        <span className="text-slate-400">Account No:</span> 1015382473
                                     </div>
                                     <div>
-                                        <span className="text-slate-400">Sort / SWIFT:</span> FBNINGLA
+                                        <span className="text-slate-400">Sort / SWIFT:</span> ZEIBNGLA
                                     </div>
                                 </div>
                             </div>
