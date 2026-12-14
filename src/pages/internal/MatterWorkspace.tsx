@@ -272,6 +272,16 @@ export default function MatterWorkspace() {
                                 📍 {matter.state || matter.court?.location}
                             </span>
                         )}
+                        {matter.policeStation && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-medium bg-amber-400/20 text-amber-100 border border-amber-300/30">
+                                🚔 {matter.policeStation}{matter.investigationRef ? ` (${matter.investigationRef})` : ''}
+                            </span>
+                        )}
+                        {matter.counterparty && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-xs font-medium bg-emerald-400/20 text-emerald-100 border border-emerald-300/30">
+                                🤝 {matter.counterparty}{matter.transactionRef ? ` (${matter.transactionRef})` : ''}
+                            </span>
+                        )}
                     </div>
                     <h1 className="font-serif text-3xl font-semibold mb-3 max-w-2xl">{matter.title}</h1>
                     <div className="flex flex-wrap gap-4 text-sm text-white/80 font-mono">
@@ -879,6 +889,8 @@ export default function MatterWorkspace() {
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Matter Type</label>
                                         <select value={matterSettings.matterType} onChange={e => setMatterSettings({ ...matterSettings, matterType: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
                                             <option value="Litigation">Litigation</option>
+                                            <option value="Police Investigations">Police Investigations</option>
+                                            <option value="Commercial Transactions">Commercial Transactions</option>
                                             <option value="Corporate Advisory">Corporate Advisory</option>
                                             <option value="Real Estate & Property">Real Estate & Property</option>
                                             <option value="Regulatory Compliance">Regulatory Compliance</option>

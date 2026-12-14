@@ -1,15 +1,25 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
     fetchInvoices,
     createInvoice,
     updateInvoice,
     deleteInvoice,
     payInvoice,
+    recordInvoicePartPayment,
     fetchClients,
     fetchMatters
 } from "../../api";
 import logo from "../../assets/logo.png";
+
+interface InvoicePaymentEntry {
+    amount: number;
+    paidAt: string;
+    method?: string;
+    reference?: string;
+    note?: string;
+    recordedBy?: string;
+}
 
 interface InvoiceItem {
     _id: string;
@@ -18,7 +28,10 @@ interface InvoiceItem {
     clientId: any;
     caseId?: any;
     amount: number;
-    status: "paid" | "pending" | "overdue";
+    amountPaid?: number;
+    outstandingBalance?: number;
+    payments?: InvoicePaymentEntry[];
+    status: "paid" | "partial" | "pending" | "overdue";
     issuedDate: string;
     dueDate: string;
     description: string;
@@ -37,6 +50,7 @@ const PRESET_DESCRIPTIONS = [
 ];
 
 export default function Billing() {
+    const navigate = useNavigate();
     const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
     const [clients, setClients] = useState<any[]>([]);
     const [matters, setMatters] = useState<any[]>([]);
@@ -44,7 +58,7 @@ export default function Billing() {
 
     // Filter & Search states
     const [searchQuery, setSearchQuery] = useState("");
-    const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "paid" | "overdue">("all");
+    const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "partial" | "paid" | "overdue">("all");
     const [clientFilter, setClientFilter] = useState<string>("all");
     const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc" | "due_soon">("newest");
     const [currency, setCurrency] = useState<"NGN" | "USD">("NGN");
@@ -53,7 +67,17 @@ export default function Billing() {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editingInvoice, setEditingInvoice] = useState<InvoiceItem | null>(null);
     const [viewingInvoice, setViewingInvoice] = useState<InvoiceItem | null>(null);
+    const [partPayInvoice, setPartPayInvoice] = useState<InvoiceItem | null>(null);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+
+    // Part Payment Deduction Form State
+    const [partPayForm, setPartPayForm] = useState({
+        amount: "",
+        method: "Bank Transfer",
+        reference: "",
+        paidAt: new Date().toISOString().split("T")[0],
+        note: ""
+    });
 
     // Form state
     const [formData, setFormData] = useState({
@@ -64,7 +88,7 @@ export default function Billing() {
         description: "",
         issuedDate: new Date().toISOString().split("T")[0],
         dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
-        status: "pending" as "paid" | "pending" | "overdue"
+        status: "pending" as "paid" | "partial" | "pending" | "overdue"
     });
 
     const [submitting, setSubmitting] = useState(false);
@@ -97,6 +121,20 @@ export default function Billing() {
     useEffect(() => {
         loadData();
     }, []);
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                if (partPayInvoice) setPartPayInvoice(null);
+                else if (viewingInvoice) setViewingInvoice(null);
+                else if (isCreateOpen) setIsCreateOpen(false);
+                else if (editingInvoice) setEditingInvoice(null);
+                else if (deletingId) setDeletingId(null);
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [partPayInvoice, viewingInvoice, isCreateOpen, editingInvoice, deletingId]);
 
     // Format currency
     const formatMoney = (val: number) => {
@@ -136,20 +174,48 @@ export default function Billing() {
         return m.title || m.matterNumber || "Legal Matter";
     };
 
-    // Auto-check overdue status on display
-    const getEffectiveStatus = (inv: InvoiceItem): "paid" | "pending" | "overdue" => {
-        if (inv.status === "paid") return "paid";
-        if (inv.dueDate && new Date(inv.dueDate) < new Date()) {
+    // Part-payment & outstanding fee calculations
+    const getAmountPaid = (inv: InvoiceItem): number => {
+        const total = Number(inv.amount) || 0;
+        const paid = Number(inv.amountPaid) || 0;
+        if (inv.status === "paid" && paid === 0 && total > 0) return total;
+        return Math.min(total, Math.max(0, paid));
+    };
+
+    const getOutstandingBalance = (inv: InvoiceItem): number => {
+        const total = Number(inv.amount) || 0;
+        return Math.max(0, Number((total - getAmountPaid(inv)).toFixed(2)));
+    };
+
+    // Auto-check overdue & partial status on display
+    const getEffectiveStatus = (inv: InvoiceItem): "paid" | "partial" | "pending" | "overdue" => {
+        const paid = getAmountPaid(inv);
+        const outstanding = getOutstandingBalance(inv);
+        if (inv.status === "paid" || (Number(inv.amount) > 0 && outstanding <= 0)) return "paid";
+        if (inv.dueDate && new Date(inv.dueDate) < new Date() && outstanding > 0) {
             return "overdue";
         }
-        return inv.status || "pending";
+        if (paid > 0 && outstanding > 0) return "partial";
+        return (inv.status as any) || "pending";
     };
 
     // Calculations
     const totalGross = useMemo(() => invoices.reduce((sum, i) => sum + (Number(i.amount) || 0), 0), [invoices]);
-    const totalCollected = useMemo(() => invoices.filter(i => getEffectiveStatus(i) === "paid").reduce((sum, i) => sum + (Number(i.amount) || 0), 0), [invoices]);
-    const totalPending = useMemo(() => invoices.filter(i => getEffectiveStatus(i) === "pending").reduce((sum, i) => sum + (Number(i.amount) || 0), 0), [invoices]);
-    const totalOverdue = useMemo(() => invoices.filter(i => getEffectiveStatus(i) === "overdue").reduce((sum, i) => sum + (Number(i.amount) || 0), 0), [invoices]);
+    const totalCollected = useMemo(() => invoices.reduce((sum, i) => sum + getAmountPaid(i), 0), [invoices]);
+    const totalPending = useMemo(
+        () =>
+            invoices
+                .filter(i => {
+                    const st = getEffectiveStatus(i);
+                    return st === "pending" || st === "partial";
+                })
+                .reduce((sum, i) => sum + getOutstandingBalance(i), 0),
+        [invoices]
+    );
+    const totalOverdue = useMemo(
+        () => invoices.filter(i => getEffectiveStatus(i) === "overdue").reduce((sum, i) => sum + getOutstandingBalance(i), 0),
+        [invoices]
+    );
     const collectionRate = totalGross > 0 ? Math.round((totalCollected / totalGross) * 100) : 0;
 
     // Filtered & sorted invoices
@@ -294,14 +360,66 @@ export default function Billing() {
         }
     };
 
+    // Open Part Payment Modal
+    const handleOpenPartPayment = (inv: InvoiceItem) => {
+        setPartPayInvoice(inv);
+        setPartPayForm({
+            amount: "",
+            method: "Bank Transfer",
+            reference: "",
+            paidAt: new Date().toISOString().split("T")[0],
+            note: ""
+        });
+    };
+
+    // Submit Part Payment Deduction
+    const handlePartPaymentSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!partPayInvoice) return;
+
+        const amt = parseFloat(partPayForm.amount);
+        const outstanding = getOutstandingBalance(partPayInvoice);
+        if (!Number.isFinite(amt) || amt <= 0) {
+            showToast("Enter a valid part payment amount greater than 0.", "error");
+            return;
+        }
+        if (amt > outstanding + 0.005) {
+            showToast(`Part payment cannot exceed the outstanding balance (${formatMoney(outstanding)}).`, "error");
+            return;
+        }
+
+        setSubmitting(true);
+        try {
+            const id = partPayInvoice._id || partPayInvoice.id;
+            const res = await recordInvoicePartPayment(id!, {
+                amount: amt,
+                method: partPayForm.method,
+                reference: partPayForm.reference.trim(),
+                paidAt: partPayForm.paidAt,
+                note: partPayForm.note.trim()
+            });
+            showToast(res?.message || `Part payment of ${formatMoney(amt)} deducted from outstanding fee.`);
+            if (viewingInvoice && (viewingInvoice._id === id || viewingInvoice.id === id) && res?.invoice) {
+                setViewingInvoice(res.invoice);
+            }
+            setPartPayInvoice(null);
+            await loadData();
+        } catch (err: any) {
+            console.error("Part payment error:", err);
+            showToast(err.message || "Failed to record part payment.", "error");
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
     // Mark as paid
     const handleMarkPaid = async (inv: InvoiceItem) => {
         const id = inv._id || inv.id;
         try {
-            await payInvoice(id!);
+            const res = await payInvoice(id!);
             showToast(`Payment recorded for ${inv.invoiceNumber}.`);
             if (viewingInvoice && (viewingInvoice._id === id || viewingInvoice.id === id)) {
-                setViewingInvoice({ ...viewingInvoice, status: "paid" });
+                setViewingInvoice(res?.invoice || { ...viewingInvoice, status: "paid", amountPaid: viewingInvoice.amount, outstandingBalance: 0 });
             }
             loadData();
         } catch (err: any) {
@@ -328,11 +446,10 @@ export default function Billing() {
             {/* Toast Notification */}
             {toast && (
                 <div
-                    className={`fixed top-5 right-5 z-50 px-5 py-3 rounded-lg shadow-xl text-sm font-medium transition-all flex items-center gap-3 ${
-                        toast.type === "success"
+                    className={`fixed top-5 right-5 z-50 px-5 py-3 rounded-lg shadow-xl text-sm font-medium transition-all flex items-center gap-3 ${toast.type === "success"
                             ? "bg-emerald-800 text-white border border-emerald-600"
                             : "bg-rose-800 text-white border border-rose-600"
-                    }`}
+                        }`}
                 >
                     <span>{toast.type === "success" ? "✓" : "⚠️"}</span>
                     <span>{toast.text}</span>
@@ -357,26 +474,33 @@ export default function Billing() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 self-start md:self-auto">
+                <div className="flex items-center gap-3 self-start md:self-auto flex-wrap">
+                    <button
+                        type="button"
+                        onClick={() => navigate("/internal/dashboard")}
+                        className="px-3.5 py-2 bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:text-rose-500 rounded-lg transition-all text-xs font-medium shadow-sm flex items-center gap-1.5"
+                        title="Exit Billing & Invoices interface"
+                    >
+                        <span>←</span> Exit Invoices
+                    </button>
+
                     {/* Currency toggle */}
                     <div className="flex items-center bg-[var(--card)] border border-[var(--border)] rounded-lg p-1 text-xs font-mono shadow-sm">
                         <button
                             onClick={() => setCurrency("NGN")}
-                            className={`px-2.5 py-1 rounded transition-colors ${
-                                currency === "NGN"
+                            className={`px-2.5 py-1 rounded transition-colors ${currency === "NGN"
                                     ? "bg-[var(--primary)] text-white font-semibold"
                                     : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                            }`}
+                                }`}
                         >
                             ₦ NGN
                         </button>
                         <button
                             onClick={() => setCurrency("USD")}
-                            className={`px-2.5 py-1 rounded transition-colors ${
-                                currency === "USD"
+                            className={`px-2.5 py-1 rounded transition-colors ${currency === "USD"
                                     ? "bg-[var(--primary)] text-white font-semibold"
                                     : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                            }`}
+                                }`}
                         >
                             $ USD
                         </button>
@@ -536,15 +660,14 @@ export default function Billing() {
                 <div className="flex flex-wrap items-center gap-3">
                     {/* Status Tabs */}
                     <div className="flex items-center bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs font-mono">
-                        {(["all", "pending", "paid", "overdue"] as const).map((s) => (
+                        {(["all", "pending", "partial", "paid", "overdue"] as const).map((s) => (
                             <button
                                 key={s}
                                 onClick={() => setStatusFilter(s)}
-                                className={`px-3 py-1.5 rounded capitalize transition-all ${
-                                    statusFilter === s
+                                className={`px-3 py-1.5 rounded capitalize transition-all ${statusFilter === s
                                         ? "bg-[var(--primary)] text-white font-semibold shadow-xs"
                                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                                }`}
+                                    }`}
                             >
                                 {s}
                             </button>
@@ -624,13 +747,15 @@ export default function Billing() {
                                     <th className="py-3.5 px-4 font-semibold">Matter Reference</th>
                                     <th className="py-3.5 px-4 font-semibold">Description</th>
                                     <th className="py-3.5 px-4 font-semibold">Due Date</th>
-                                    <th className="py-3.5 px-4 font-semibold text-right">Amount</th>
+                                    <th className="py-3.5 px-4 font-semibold text-right">Fee / Balance</th>
                                     <th className="py-3.5 px-4 font-semibold text-center">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-[var(--border)]">
                                 {filteredInvoices.map((inv) => {
                                     const effStatus = getEffectiveStatus(inv);
+                                    const paidAmt = getAmountPaid(inv);
+                                    const outstandingAmt = getOutstandingBalance(inv);
                                     const clientObj = getClientObj(inv.clientId);
                                     const clientName = getClientName(inv.clientId);
                                     const matterObj = getMatterObj(inv.caseId);
@@ -645,22 +770,24 @@ export default function Billing() {
                                             {/* Status Badge */}
                                             <td className="py-3.5 px-4 whitespace-nowrap">
                                                 <span
-                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono font-medium capitalize ${
-                                                        effStatus === "paid"
+                                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono font-medium capitalize ${effStatus === "paid"
                                                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                                             : effStatus === "overdue"
-                                                            ? "bg-rose-50 text-rose-700 border border-rose-200"
-                                                            : "bg-amber-50 text-amber-700 border border-amber-200"
-                                                    }`}
+                                                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                                                : effStatus === "partial"
+                                                                    ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                                                    : "bg-amber-50 text-amber-700 border border-amber-200"
+                                                        }`}
                                                 >
                                                     <span
-                                                        className={`w-1.5 h-1.5 rounded-full ${
-                                                            effStatus === "paid"
+                                                        className={`w-1.5 h-1.5 rounded-full ${effStatus === "paid"
                                                                 ? "bg-emerald-500"
                                                                 : effStatus === "overdue"
-                                                                ? "bg-rose-500"
-                                                                : "bg-amber-500"
-                                                        }`}
+                                                                    ? "bg-rose-500"
+                                                                    : effStatus === "partial"
+                                                                        ? "bg-blue-500"
+                                                                        : "bg-amber-500"
+                                                            }`}
                                                     />
                                                     {effStatus}
                                                 </span>
@@ -730,9 +857,8 @@ export default function Billing() {
                                             {/* Due Date */}
                                             <td className="py-3.5 px-4 whitespace-nowrap">
                                                 <div
-                                                    className={`text-xs font-mono ${
-                                                        isDueOverdue ? "text-rose-600 font-bold" : "text-[var(--muted-foreground)]"
-                                                    }`}
+                                                    className={`text-xs font-mono ${isDueOverdue ? "text-rose-600 font-bold" : "text-[var(--muted-foreground)]"
+                                                        }`}
                                                 >
                                                     {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}
                                                 </div>
@@ -743,11 +869,17 @@ export default function Billing() {
                                                 )}
                                             </td>
 
-                                            {/* Amount */}
+                                            {/* Amount & Outstanding Balance */}
                                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                                                 <div className="font-mono text-sm font-bold text-[var(--foreground)]">
                                                     {formatMoney(Number(inv.amount))}
                                                 </div>
+                                                {paidAmt > 0 && outstandingAmt > 0 && (
+                                                    <div className="text-[11px] font-mono mt-0.5 space-y-0.5">
+                                                        <div className="text-emerald-600">Paid: {formatMoney(paidAmt)}</div>
+                                                        <div className="text-amber-600 font-semibold">Bal: {formatMoney(outstandingAmt)}</div>
+                                                    </div>
+                                                )}
                                             </td>
 
                                             {/* Actions */}
@@ -761,10 +893,20 @@ export default function Billing() {
                                                         📄 View
                                                     </button>
 
+                                                    {outstandingAmt > 0 && (
+                                                        <button
+                                                            onClick={() => handleOpenPartPayment(inv)}
+                                                            title="Deduct Client Part Payment from Outstanding Fee"
+                                                            className="px-2 py-1 text-xs bg-blue-50 text-blue-700 border border-blue-300 rounded hover:bg-blue-100 transition-colors font-medium"
+                                                        >
+                                                            💵 Part Pay
+                                                        </button>
+                                                    )}
+
                                                     {effStatus !== "paid" && (
                                                         <button
                                                             onClick={() => handleMarkPaid(inv)}
-                                                            title="Record Payment as Received"
+                                                            title="Mark Full Remaining Balance as Paid"
                                                             className="px-2 py-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 rounded hover:bg-emerald-100 transition-colors font-medium"
                                                         >
                                                             ✓ Mark Paid
@@ -1149,22 +1291,231 @@ export default function Billing() {
                 </div>
             )}
 
+            {/* ── RECORD PART PAYMENT & DEDUCT FROM OUTSTANDING FEE MODAL ── */}
+            {partPayInvoice && (() => {
+                const totalFee = Number(partPayInvoice.amount) || 0;
+                const paidSoFar = getAmountPaid(partPayInvoice);
+                const currentOutstanding = getOutstandingBalance(partPayInvoice);
+                const enteredAmt = Math.max(0, parseFloat(partPayForm.amount) || 0);
+                const projectedBalance = Math.max(0, Number((currentOutstanding - enteredAmt).toFixed(2)));
+                const paymentHistory = Array.isArray(partPayInvoice.payments) ? partPayInvoice.payments : [];
+
+                return (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 overflow-y-auto">
+                        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 animate-in fade-in zoom-in-95 duration-200">
+                            <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-5">
+                                <div>
+                                    <h3 className="font-serif text-xl font-semibold text-[var(--foreground)] flex items-center gap-2">
+                                        <span>💵</span> Deduct Part Payment
+                                    </h3>
+                                    <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                                        {partPayInvoice.invoiceNumber} • {getClientName(partPayInvoice.clientId)}
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setPartPayInvoice(null)}
+                                    className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                                >
+                                    ✕ Exit
+                                </button>
+                            </div>
+
+                            {/* Balance Summary Strip */}
+                            <div className="grid grid-cols-3 gap-2.5 mb-5">
+                                <div className="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+                                    <div className="text-[10px] font-mono uppercase text-[var(--muted-foreground)]">Total Fee</div>
+                                    <div className="font-mono text-sm font-bold text-[var(--foreground)] mt-0.5">{formatMoney(totalFee)}</div>
+                                </div>
+                                <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+                                    <div className="text-[10px] font-mono uppercase text-emerald-600 dark:text-emerald-400">Paid So Far</div>
+                                    <div className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{formatMoney(paidSoFar)}</div>
+                                </div>
+                                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
+                                    <div className="text-[10px] font-mono uppercase text-amber-600 dark:text-amber-400">Outstanding Fee</div>
+                                    <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5">{formatMoney(currentOutstanding)}</div>
+                                </div>
+                            </div>
+
+                            <form onSubmit={handlePartPaymentSubmit} className="space-y-4">
+                                <div>
+                                    <div className="flex items-center justify-between mb-1">
+                                        <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)]">
+                                            PART PAYMENT AMOUNT TO DEDUCT ({currency}) *
+                                        </label>
+                                        <div className="flex items-center gap-1">
+                                            {[
+                                                { label: "25%", val: Math.round(currentOutstanding * 0.25) },
+                                                { label: "50%", val: Math.round(currentOutstanding * 0.5) },
+                                                { label: "Full Balance", val: currentOutstanding },
+                                            ].map(q => (
+                                                <button
+                                                    key={q.label}
+                                                    type="button"
+                                                    onClick={() => setPartPayForm({ ...partPayForm, amount: String(q.val) })}
+                                                    className="text-[10px] px-2 py-0.5 rounded bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--border)] font-mono"
+                                                >
+                                                    {q.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="1"
+                                        max={currentOutstanding}
+                                        required
+                                        autoFocus
+                                        placeholder={`Up to ${currentOutstanding.toLocaleString()}`}
+                                        value={partPayForm.amount}
+                                        onChange={(e) => setPartPayForm({ ...partPayForm, amount: e.target.value })}
+                                        className="w-full text-sm font-mono font-bold px-3 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+
+                                {/* Live Deduction Preview */}
+                                {enteredAmt > 0 && (
+                                    <div className={`p-3 rounded-lg border text-xs font-mono space-y-1 ${enteredAmt > currentOutstanding ? "bg-rose-500/10 border-rose-500/30 text-rose-500" : "bg-blue-500/10 border-blue-500/30 text-[var(--foreground)]"}`}>
+                                        <div className="flex justify-between">
+                                            <span className="text-[var(--muted-foreground)]">Current Outstanding Fee:</span>
+                                            <span>{formatMoney(currentOutstanding)}</span>
+                                        </div>
+                                        <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                                            <span>Less Part Payment:</span>
+                                            <span>- {formatMoney(enteredAmt)}</span>
+                                        </div>
+                                        <div className="flex justify-between pt-1 border-t border-[var(--border)] font-bold">
+                                            <span>Remaining Balance After Deduction:</span>
+                                            <span>{enteredAmt > currentOutstanding ? "Exceeds Balance!" : formatMoney(projectedBalance)}</span>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
+                                            PAYMENT METHOD
+                                        </label>
+                                        <select
+                                            value={partPayForm.method}
+                                            onChange={(e) => setPartPayForm({ ...partPayForm, method: e.target.value })}
+                                            className="w-full text-xs px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        >
+                                            <option value="Bank Transfer">Bank Transfer</option>
+                                            <option value="Cash">Cash</option>
+                                            <option value="Cheque">Cheque</option>
+                                            <option value="POS / Card">POS / Card</option>
+                                            <option value="Online Payment">Online Payment</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
+                                            PAYMENT DATE
+                                        </label>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={partPayForm.paidAt}
+                                            onChange={(e) => setPartPayForm({ ...partPayForm, paidAt: e.target.value })}
+                                            className="w-full text-xs font-mono px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
+                                            RECEIPT / TRANSFER REF
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. TRX-904821"
+                                            value={partPayForm.reference}
+                                            onChange={(e) => setPartPayForm({ ...partPayForm, reference: e.target.value })}
+                                            className="w-full text-xs font-mono px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
+                                            NOTE (OPTIONAL)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. 1st installment deposit"
+                                            value={partPayForm.note}
+                                            onChange={(e) => setPartPayForm({ ...partPayForm, note: e.target.value })}
+                                            className="w-full text-xs px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        />
+                                    </div>
+                                </div>
+
+                                {paymentHistory.length > 0 && (
+                                    <div className="rounded-lg border border-[var(--border)] overflow-hidden">
+                                        <div className="bg-[var(--muted)]/50 px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+                                            Previous Part Payments ({paymentHistory.length})
+                                        </div>
+                                        <div className="divide-y divide-[var(--border)] max-h-28 overflow-y-auto text-xs">
+                                            {paymentHistory.map((p, idx) => (
+                                                <div key={idx} className="px-3 py-1.5 flex items-center justify-between">
+                                                    <div>
+                                                        <span className="font-medium text-[var(--foreground)]">{p.method || "Payment"}</span>
+                                                        {p.reference && <span className="text-[var(--muted-foreground)] font-mono ml-1.5">({p.reference})</span>}
+                                                        <span className="text-[var(--muted-foreground)] ml-1.5">• {new Date(p.paidAt).toLocaleDateString()}</span>
+                                                    </div>
+                                                    <span className="font-mono font-bold text-emerald-600">{formatMoney(Number(p.amount))}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--border)]">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPartPayInvoice(null)}
+                                        className="px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={submitting || enteredAmt <= 0 || enteredAmt > currentOutstanding + 0.005}
+                                        className="px-5 py-2 bg-[var(--primary)] text-white text-xs font-semibold rounded-lg shadow-sm hover:brightness-110 disabled:opacity-50 transition-all"
+                                    >
+                                        {submitting ? "Deducting..." : "Deduct Part Payment"}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            })()}
+
             {/* ── VIEW / PRINT STATEMENT MODAL ── */}
             {viewingInvoice && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 overflow-y-auto">
                     <div className="bg-white text-slate-900 rounded-2xl shadow-2xl max-w-2xl w-full p-8 my-8 relative">
                         {/* Action buttons (hidden on print) */}
-                        <div className="flex items-center justify-between pb-6 border-b border-slate-200 mb-6 print:hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-6 border-b border-slate-200 mb-6 print:hidden">
                             <span className="text-xs font-mono text-slate-500 uppercase tracking-widest font-semibold">
                                 Legal Statement of Fee
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <button
                                     onClick={() => window.print()}
                                     className="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors flex items-center gap-1.5 shadow-sm"
                                 >
                                     🖨️ Print / Save PDF
                                 </button>
+                                {getOutstandingBalance(viewingInvoice) > 0 && (
+                                    <button
+                                        onClick={() => handleOpenPartPayment(viewingInvoice)}
+                                        className="px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors shadow-sm"
+                                    >
+                                        💵 Part Payment
+                                    </button>
+                                )}
                                 {getEffectiveStatus(viewingInvoice) !== "paid" && (
                                     <button
                                         onClick={() => handleMarkPaid(viewingInvoice)}
@@ -1175,9 +1526,9 @@ export default function Billing() {
                                 )}
                                 <button
                                     onClick={() => setViewingInvoice(null)}
-                                    className="p-1.5 text-slate-400 hover:text-slate-800 text-lg rounded-lg"
+                                    className="px-3.5 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
                                 >
-                                    ✕
+                                    ✕ Exit Invoice
                                 </button>
                             </div>
                         </div>
@@ -1196,7 +1547,7 @@ export default function Billing() {
                                             Barristers, Solicitors & Legal Practitioners
                                         </p>
                                         <p className="text-[11px] text-slate-400">
-                                            12 Broad Street, Marina, Lagos, Nigeria · counsel@stalwartlaw.com
+                                            29 Bende Street, Old Port Harcourt Township, Port Harcourt, Rivers State, Nigeria · info@stalwartlaw.com
                                         </p>
                                     </div>
                                 </div>
@@ -1210,13 +1561,12 @@ export default function Billing() {
                                     </div>
                                     <div className="mt-1">
                                         <span
-                                            className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider ${
-                                                getEffectiveStatus(viewingInvoice) === "paid"
+                                            className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider ${getEffectiveStatus(viewingInvoice) === "paid"
                                                     ? "bg-emerald-100 text-emerald-800"
                                                     : getEffectiveStatus(viewingInvoice) === "overdue"
-                                                    ? "bg-rose-100 text-rose-800"
-                                                    : "bg-amber-100 text-amber-800"
-                                            }`}
+                                                        ? "bg-rose-100 text-rose-800"
+                                                        : "bg-amber-100 text-amber-800"
+                                                }`}
                                         >
                                             {getEffectiveStatus(viewingInvoice)}
                                         </span>
@@ -1294,15 +1644,55 @@ export default function Billing() {
                                         </tr>
                                     </tbody>
                                     <tfoot>
-                                        <tr className="bg-slate-50 border-t border-slate-200 font-mono font-bold">
-                                            <td className="py-3 px-4 text-right text-slate-700">TOTAL DUE ({currency}):</td>
-                                            <td className="py-3 px-4 text-right text-base text-slate-900 font-serif font-bold">
+                                        <tr className="bg-slate-50 border-t border-slate-200 font-mono">
+                                            <td className="py-2.5 px-4 text-right text-slate-600">GROSS FEE ({currency}):</td>
+                                            <td className="py-2.5 px-4 text-right text-sm text-slate-800 font-semibold">
                                                 {formatMoney(Number(viewingInvoice.amount))}
+                                            </td>
+                                        </tr>
+                                        {getAmountPaid(viewingInvoice) > 0 && (
+                                            <tr className="bg-emerald-50/70 border-t border-slate-200 font-mono">
+                                                <td className="py-2.5 px-4 text-right text-emerald-700">LESS: PART PAYMENTS RECEIVED:</td>
+                                                <td className="py-2.5 px-4 text-right text-sm text-emerald-700 font-bold">
+                                                    - {formatMoney(getAmountPaid(viewingInvoice))}
+                                                </td>
+                                            </tr>
+                                        )}
+                                        <tr className="bg-slate-100 border-t border-slate-300 font-mono font-bold">
+                                            <td className="py-3 px-4 text-right text-slate-800">OUTSTANDING BALANCE DUE ({currency}):</td>
+                                            <td className="py-3 px-4 text-right text-base text-slate-900 font-serif font-bold">
+                                                {formatMoney(getOutstandingBalance(viewingInvoice))}
                                             </td>
                                         </tr>
                                     </tfoot>
                                 </table>
                             </div>
+
+                            {/* Itemized Part Payment Deductions */}
+                            {Array.isArray(viewingInvoice.payments) && viewingInvoice.payments.length > 0 && (
+                                <div className="border border-emerald-200 bg-emerald-50/40 rounded-xl overflow-hidden text-xs">
+                                    <div className="px-4 py-2 bg-emerald-100/60 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                                        Part Payment &amp; Deduction History ({viewingInvoice.payments.length})
+                                    </div>
+                                    <div className="divide-y divide-emerald-100">
+                                        {viewingInvoice.payments.map((p, idx) => (
+                                            <div key={idx} className="px-4 py-2 flex items-center justify-between gap-2 text-slate-700">
+                                                <div>
+                                                    <span className="font-semibold text-slate-900">{p.method || "Payment"}</span>
+                                                    {p.reference && <span className="font-mono text-slate-500 ml-1.5">Ref: {p.reference}</span>}
+                                                    {p.note && <span className="text-slate-500 ml-1.5">— {p.note}</span>}
+                                                    <div className="text-[10px] text-slate-400">
+                                                        {new Date(p.paidAt).toLocaleDateString()} • Recorded by {p.recordedBy || "Administration"}
+                                                    </div>
+                                                </div>
+                                                <span className="font-mono font-bold text-emerald-700 shrink-0">
+                                                    - {formatMoney(Number(p.amount))}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Payment Instructions */}
                             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5">
@@ -1337,6 +1727,17 @@ export default function Billing() {
                                     </div>
                                     <div className="text-[10px] font-mono text-slate-400">Authorized Finance Partner</div>
                                 </div>
+                            </div>
+
+                            {/* Bottom Exit Invoice Bar (hidden on print) */}
+                            <div className="flex justify-end pt-4 border-t border-slate-200 print:hidden">
+                                <button
+                                    type="button"
+                                    onClick={() => setViewingInvoice(null)}
+                                    className="px-5 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors"
+                                >
+                                    ← Exit Invoice Statement
+                                </button>
                             </div>
                         </div>
                     </div>

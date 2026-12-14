@@ -543,6 +543,31 @@ export async function payInvoice(id: string) {
     }
     return res.json();
 }
+export async function recordInvoicePartPayment(
+    id: string,
+    data: {
+        amount: number;
+        method?: string;
+        reference?: string;
+        note?: string;
+        paidAt?: string;
+    }
+) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/invoices/${id}/part-payment`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+            ...data,
+            recordedBy: session?.name || 'Administration'
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to record part payment');
+    }
+    return res.json();
+}
 export async function fetchCommunications(params?: any) {
     const cleanParams: Record<string, string> = {};
     if (params) {

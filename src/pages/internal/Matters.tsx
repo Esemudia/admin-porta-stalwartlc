@@ -11,6 +11,7 @@ export default function Matters() {
 
     const [searchTerm, setSearchTerm] = useState("");
     const [stateFilter, setStateFilter] = useState("all");
+    const [matterSpace, setMatterSpace] = useState<"all" | "litigation" | "police_investigations" | "commercial_transactions">("all");
     const [casesList, setCasesList] = useState<any[]>([]);
     const [firmLawyers, setFirmLawyers] = useState<any[]>([]);
     const [clientsList, setClientsList] = useState<any[]>([]);
@@ -24,8 +25,17 @@ export default function Matters() {
         matterType: "Litigation",
         court: "Federal High Court",
         state: "Lagos",
-        suitNumber: ""
+        suitNumber: "",
+        policeStation: "",
+        investigatingOfficer: "",
+        investigationRef: "",
+        transactionRef: "",
+        transactionValue: "",
+        counterparty: ""
     });
+
+    const isPoliceType = (t?: string) => (t || "").toLowerCase().includes("police") || (t || "").toLowerCase().includes("investigation");
+    const isCommercialTxType = (t?: string) => (t || "").toLowerCase().includes("commercial transaction");
 
     useEffect(() => {
         async function loadData() {
@@ -59,8 +69,18 @@ export default function Matters() {
                     court: doc.courtName || doc.court?.name || "",
                     state: doc.state || doc.court?.location || "",
                     matterType: doc.matterType || "Litigation",
+                    policeStation: doc.policeStation || "",
+                    investigatingOfficer: doc.investigatingOfficer || "",
+                    investigationRef: doc.investigationRef || "",
+                    transactionRef: doc.transactionRef || "",
+                    transactionValue: doc.transactionValue || "",
+                    counterparty: doc.counterparty || "",
                     title: doc.title,
-                    clientName: c.find((client: any) => client._id === doc.clientId)?.firstName || "Unknown Client",
+                    clientName: (() => {
+                        const cl = c.find((client: any) => client._id === doc.clientId);
+                        if (!cl) return "Unknown Client";
+                        return cl.companyName || `${cl.firstName || ""} ${cl.lastName || ""}`.trim() || "Unknown Client";
+                    })(),
                     attorney: u.find((user: any) => doc.assignedLawyerIds?.includes(user._id))?.firstName || "Unassigned",
                     status: doc.status || "active",
                     nextHearing: 'Pending...'
@@ -80,23 +100,64 @@ export default function Matters() {
         loadData();
     }, [isLawyer, session?.userId, session?.email, session?.name]);
 
+    const handleOpenNewMatter = () => {
+        const defaultType =
+            matterSpace === "police_investigations"
+                ? "Police Investigations"
+                : matterSpace === "commercial_transactions"
+                  ? "Commercial Transactions"
+                  : "Litigation";
+        setNewMatter(prev => ({
+            ...prev,
+            title: "",
+            matterType: defaultType,
+            suitNumber: "",
+            policeStation: "",
+            investigatingOfficer: "",
+            investigationRef: "",
+            transactionRef: "",
+            transactionValue: "",
+            counterparty: ""
+        }));
+        setIsAdding(true);
+    };
+
     const handleAddMatter = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
+            const policeMode = isPoliceType(newMatter.matterType);
+            const commercialMode = isCommercialTxType(newMatter.matterType);
+            const prefix = policeMode ? "SLC/PI/2026" : commercialMode ? "SLC/CT/2026" : "SLC/2026";
             await createMatter({
                 title: newMatter.title,
                 clientId: newMatter.clientId,
-                matterNumber: `SLC/2026/00${casesList.length + 50}`,
+                matterNumber: `${prefix}/00${casesList.length + 50}`,
                 matterType: newMatter.matterType,
-                suitNumber: newMatter.suitNumber,
-                courtName: newMatter.court,
                 state: newMatter.state,
-                court: {
-                    name: newMatter.court,
-                    location: newMatter.state,
-                    suitNumber: newMatter.suitNumber,
-                    caseNumber: newMatter.suitNumber
-                },
+                ...(policeMode
+                    ? {
+                          policeStation: newMatter.policeStation.trim() || undefined,
+                          investigatingOfficer: newMatter.investigatingOfficer.trim() || undefined,
+                          investigationRef: newMatter.investigationRef.trim() || undefined,
+                          court: { location: newMatter.state },
+                      }
+                    : commercialMode
+                      ? {
+                            transactionRef: newMatter.transactionRef.trim() || undefined,
+                            transactionValue: newMatter.transactionValue.trim() || undefined,
+                            counterparty: newMatter.counterparty.trim() || undefined,
+                            court: { location: newMatter.state },
+                        }
+                      : {
+                            suitNumber: newMatter.suitNumber,
+                            courtName: newMatter.court,
+                            court: {
+                                name: newMatter.court,
+                                location: newMatter.state,
+                                suitNumber: newMatter.suitNumber,
+                                caseNumber: newMatter.suitNumber,
+                            },
+                        }),
                 assignedLawyerIds: [newMatter.attorney].filter(Boolean)
             });
             window.location.reload(); // Quick refresh to pull joined data
@@ -153,12 +214,67 @@ export default function Matters() {
                 </div>
                 {isAdmin && (
                     <button
-                        onClick={() => setIsAdding(true)}
+                        onClick={handleOpenNewMatter}
                         className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all"
                     >
-                        + New Matter
+                        + {matterSpace === "police_investigations" ? "New Police Investigation" : matterSpace === "commercial_transactions" ? "New Commercial Transaction" : "New Matter"}
                     </button>
                 )}
+            </div>
+
+            {/* Dedicated Matter Spaces: All | Litigation & General | Police Investigations | Commercial Transactions */}
+            <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-3">
+                {[
+                    {
+                        id: "all" as const,
+                        label: "All Matters",
+                        icon: "📁",
+                        count: casesList.length,
+                        activeCls: "bg-[var(--primary)] text-white shadow-sm",
+                    },
+                    {
+                        id: "litigation" as const,
+                        label: "Litigation & General",
+                        icon: "⚖️",
+                        count: casesList.filter(c => !isPoliceType(c.matterType) && !isCommercialTxType(c.matterType)).length,
+                        activeCls: "bg-indigo-600 text-white shadow-sm",
+                    },
+                    {
+                        id: "police_investigations" as const,
+                        label: "Police Investigations",
+                        icon: "🚔",
+                        count: casesList.filter(c => isPoliceType(c.matterType)).length,
+                        activeCls: "bg-amber-600 text-white shadow-sm",
+                    },
+                    {
+                        id: "commercial_transactions" as const,
+                        label: "Commercial Transactions",
+                        icon: "🤝",
+                        count: casesList.filter(c => isCommercialTxType(c.matterType)).length,
+                        activeCls: "bg-emerald-600 text-white shadow-sm",
+                    },
+                ].map(tab => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setMatterSpace(tab.id)}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 border ${
+                            matterSpace === tab.id
+                                ? `${tab.activeCls} border-transparent`
+                                : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+                        }`}
+                    >
+                        <span>{tab.icon}</span>
+                        <span>{tab.label}</span>
+                        <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                                matterSpace === tab.id ? "bg-white/20 text-white" : "bg-[var(--muted)] text-[var(--foreground)]"
+                            }`}
+                        >
+                            {tab.count}
+                        </span>
+                    </button>
+                ))}
             </div>
 
             {isAdding && (
@@ -179,6 +295,8 @@ export default function Matters() {
                                         className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                     >
                                         <option value="Litigation">Litigation</option>
+                                        <option value="Police Investigations">Police Investigations</option>
+                                        <option value="Commercial Transactions">Commercial Transactions</option>
                                         <option value="Civil Litigation">Civil Litigation</option>
                                         <option value="Commercial Litigation">Commercial Litigation</option>
                                         <option value="Business & Corporate">Business & Corporate</option>
@@ -196,57 +314,163 @@ export default function Matters() {
                                         className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                     >
                                         {clientsList.map((c: any) => (
-                                            <option key={c._id} value={c._id}>{c.firstName} {c.lastName} || {c.companyName}</option>
+                                            <option key={c._id} value={c._id}>{c.companyName || `${c.firstName || ''} ${c.lastName || ''}`.trim()}</option>
                                         ))}
                                     </select>
                                 </div>
                             </div>
 
-                            <div className="p-3 bg-[var(--muted)]/40 rounded-lg border border-[var(--border)] space-y-3">
-                                <div className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
-                                    <span>⚖️</span> Litigation & Court Details
+                            {isPoliceType(newMatter.matterType) ? (
+                                <div className="p-3 bg-amber-500/10 rounded-lg border border-amber-500/30 space-y-3">
+                                    <div className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                                        <span>🚔</span> Police Investigation Details
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Police Station / Command *</label>
+                                            <input
+                                                required
+                                                value={newMatter.policeStation}
+                                                onChange={e => setNewMatter({ ...newMatter, policeStation: e.target.value })}
+                                                placeholder="e.g. SCID Panti / Force CID"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Investigating Officer (IPO)</label>
+                                            <input
+                                                value={newMatter.investigatingOfficer}
+                                                onChange={e => setNewMatter({ ...newMatter, investigatingOfficer: e.target.value })}
+                                                placeholder="e.g. Insp. Musa Ibrahim"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Case / CR Reference No.</label>
+                                            <input
+                                                value={newMatter.investigationRef}
+                                                onChange={e => setNewMatter({ ...newMatter, investigationRef: e.target.value })}
+                                                placeholder="e.g. CR/2026/041"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-xs font-mono outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction *</label>
+                                            <select
+                                                required
+                                                value={newMatter.state}
+                                                onChange={(e) => setNewMatter({ ...newMatter, state: e.target.value })}
+                                                className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
+                                            >
+                                                <option value="">Select State...</option>
+                                                {NIGERIAN_STATES.map(st => (
+                                                    <option key={st} value={st}>{st}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">
-                                            Suit Number {newMatter.matterType.toLowerCase().includes('litigation') ? '*' : ''}
-                                        </label>
-                                        <input
-                                            required={newMatter.matterType.toLowerCase().includes('litigation')}
-                                            value={newMatter.suitNumber}
-                                            onChange={e => setNewMatter({ ...newMatter, suitNumber: e.target.value })}
-                                            placeholder="e.g. FHC/L/CS/123/2026"
-                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] font-mono text-xs"
-                                        />
+                            ) : isCommercialTxType(newMatter.matterType) ? (
+                                <div className="p-3 bg-emerald-500/10 rounded-lg border border-emerald-500/30 space-y-3">
+                                    <div className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                                        <span>🤝</span> Commercial Transaction Details
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Counterparty / Contracting Party *</label>
+                                            <input
+                                                required
+                                                value={newMatter.counterparty}
+                                                onChange={e => setNewMatter({ ...newMatter, counterparty: e.target.value })}
+                                                placeholder="e.g. Zenith Energy Holdings Ltd"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Transaction / Deal Ref</label>
+                                            <input
+                                                value={newMatter.transactionRef}
+                                                onChange={e => setNewMatter({ ...newMatter, transactionRef: e.target.value })}
+                                                placeholder="e.g. TXN/SPA/2026/018"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-xs font-mono outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Estimated Deal Value (Optional)</label>
+                                            <input
+                                                value={newMatter.transactionValue}
+                                                onChange={e => setNewMatter({ ...newMatter, transactionValue: e.target.value })}
+                                                placeholder="e.g. ₦250,000,000"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction *</label>
+                                            <select
+                                                required
+                                                value={newMatter.state}
+                                                onChange={(e) => setNewMatter({ ...newMatter, state: e.target.value })}
+                                                className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
+                                            >
+                                                <option value="">Select State...</option>
+                                                {NIGERIAN_STATES.map(st => (
+                                                    <option key={st} value={st}>{st}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="p-3 bg-[var(--muted)]/40 rounded-lg border border-[var(--border)] space-y-3">
+                                    <div className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                                        <span>⚖️</span> Litigation & Court Details
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">
+                                                Suit Number {newMatter.matterType.toLowerCase().includes('litigation') ? '*' : ''}
+                                            </label>
+                                            <input
+                                                required={newMatter.matterType.toLowerCase().includes('litigation')}
+                                                value={newMatter.suitNumber}
+                                                onChange={e => setNewMatter({ ...newMatter, suitNumber: e.target.value })}
+                                                placeholder="e.g. FHC/L/CS/123/2026"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] font-mono text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">The Court</label>
+                                            <select
+                                                value={newMatter.court}
+                                                onChange={(e) => setNewMatter({ ...newMatter, court: e.target.value })}
+                                                className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
+                                            >
+                                                {COURTS.map(c => (
+                                                    <option key={c} value={c}>{c}</option>
+                                                ))}
+                                            </select>
+                                        </div>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">The Court</label>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction *</label>
                                         <select
-                                            value={newMatter.court}
-                                            onChange={(e) => setNewMatter({ ...newMatter, court: e.target.value })}
+                                            required
+                                            value={newMatter.state}
+                                            onChange={(e) => setNewMatter({ ...newMatter, state: e.target.value })}
                                             className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                         >
-                                            {COURTS.map(c => (
-                                                <option key={c} value={c}>{c}</option>
+                                            <option value="">Select State...</option>
+                                            {NIGERIAN_STATES.map(st => (
+                                                <option key={st} value={st}>{st}</option>
                                             ))}
                                         </select>
                                     </div>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction *</label>
-                                    <select
-                                        required
-                                        value={newMatter.state}
-                                        onChange={(e) => setNewMatter({ ...newMatter, state: e.target.value })}
-                                        className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
-                                    >
-                                        <option value="">Select State...</option>
-                                        {NIGERIAN_STATES.map(st => (
-                                            <option key={st} value={st}>{st}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
+                            )}
 
                             {isAdmin && (
                                 <div>
@@ -317,6 +541,9 @@ export default function Matters() {
                 ) : (
                     casesList
                         .filter((c: any) => {
+                            if (matterSpace === "police_investigations" && !isPoliceType(c.matterType)) return false;
+                            if (matterSpace === "commercial_transactions" && !isCommercialTxType(c.matterType)) return false;
+                            if (matterSpace === "litigation" && (isPoliceType(c.matterType) || isCommercialTxType(c.matterType))) return false;
                             if (stateFilter !== "all" && (c.state || "").toLowerCase() !== stateFilter.toLowerCase()) {
                                 return false;
                             }
@@ -327,6 +554,11 @@ export default function Matters() {
                                 (c.suitNumber || '').toLowerCase().includes(term) ||
                                 (c.court || '').toLowerCase().includes(term) ||
                                 (c.state || '').toLowerCase().includes(term) ||
+                                (c.matterType || '').toLowerCase().includes(term) ||
+                                (c.policeStation || '').toLowerCase().includes(term) ||
+                                (c.investigationRef || '').toLowerCase().includes(term) ||
+                                (c.transactionRef || '').toLowerCase().includes(term) ||
+                                (c.counterparty || '').toLowerCase().includes(term) ||
                                 (c.attorney || '').toLowerCase().includes(term);
                         })
                         .map((c: any) => (
@@ -340,7 +572,27 @@ export default function Matters() {
                                                 Suit: {c.suitNumber}
                                             </span>
                                         )}
-                                        {c.court && (
+                                        {isPoliceType(c.matterType) && (
+                                            <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
+                                                🚔 Police Investigation{c.policeStation ? ` • ${c.policeStation}` : ""}
+                                            </span>
+                                        )}
+                                        {c.investigationRef && (
+                                            <span className="text-[10px] font-mono text-[var(--muted-foreground)] bg-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--border)]">
+                                                Ref: {c.investigationRef}
+                                            </span>
+                                        )}
+                                        {isCommercialTxType(c.matterType) && (
+                                            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/30">
+                                                🤝 Commercial Transaction{c.counterparty ? ` • ${c.counterparty}` : ""}
+                                            </span>
+                                        )}
+                                        {c.transactionRef && (
+                                            <span className="text-[10px] font-mono text-[var(--muted-foreground)] bg-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--border)]">
+                                                Deal: {c.transactionRef}
+                                            </span>
+                                        )}
+                                        {c.court && !isPoliceType(c.matterType) && !isCommercialTxType(c.matterType) && (
                                             <span className="text-[10px] font-medium text-[var(--muted-foreground)] bg-[var(--muted)] px-1.5 py-0.5 rounded border border-[var(--border)]">
                                                 🏛️ {c.court}
                                             </span>
