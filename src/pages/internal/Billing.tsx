@@ -442,43 +442,43 @@ export default function Billing() {
     };
 
     return (
-        <div className="max-w-7xl mx-auto space-y-8 pb-16 px-2 sm:px-4">
+        <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 pb-16 px-2 sm:px-4">
             {/* Toast Notification */}
             {toast && (
                 <div
-                    className={`fixed top-5 right-5 z-50 px-5 py-3 rounded-lg shadow-xl text-sm font-medium transition-all flex items-center gap-3 ${toast.type === "success"
+                    className={`fixed top-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-[70] px-4 py-3 rounded-lg shadow-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-3 ${toast.type === "success"
                             ? "bg-emerald-800 text-white border border-emerald-600"
                             : "bg-rose-800 text-white border border-rose-600"
                         }`}
                 >
-                    <span>{toast.type === "success" ? "✓" : "⚠️"}</span>
-                    <span>{toast.text}</span>
+                    <span className="shrink-0">{toast.type === "success" ? "✓" : "⚠️"}</span>
+                    <span className="break-words">{toast.text}</span>
                 </div>
             )}
 
             {/* Header Section */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--border)] pb-6">
-                <div>
-                    <div className="flex items-center gap-3">
-                        <span className="p-2.5 bg-[var(--primary)] text-[var(--accent)] rounded-lg text-xl shadow-inner">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[var(--border)] pb-5 sm:pb-6">
+                <div className="min-w-0">
+                    <div className="flex items-start sm:items-center gap-3">
+                        <span className="p-2 sm:p-2.5 bg-[var(--primary)] text-[var(--accent)] rounded-lg text-lg sm:text-xl shadow-inner shrink-0">
                             💳
                         </span>
-                        <div>
-                            <h1 className="font-serif text-3xl font-semibold text-[var(--foreground)] tracking-tight">
-                                Billing & Accounts Receivable
+                        <div className="min-w-0">
+                            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[var(--foreground)] tracking-tight leading-tight">
+                                Billing &amp; Accounts Receivable
                             </h1>
-                            <p className="text-sm text-[var(--muted-foreground)] mt-0.5">
+                            <p className="text-xs sm:text-sm text-[var(--muted-foreground)] mt-0.5">
                                 Manage trust ledgers, issue legal fee notes, and track disbursements.
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-3 self-start md:self-auto flex-wrap">
+                <div className="flex items-center gap-2 sm:gap-3 w-full lg:w-auto flex-wrap">
                     <button
                         type="button"
                         onClick={() => navigate("/internal/dashboard")}
-                        className="px-3.5 py-2 bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:text-rose-500 rounded-lg transition-all text-xs font-medium shadow-sm flex items-center gap-1.5"
+                        className="px-3 py-2 bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:text-rose-500 rounded-lg transition-all text-xs font-medium shadow-sm flex items-center gap-1.5"
                         title="Exit Billing & Invoices interface"
                     >
                         <span>←</span> Exit Invoices
@@ -516,7 +516,7 @@ export default function Billing() {
 
                     <button
                         onClick={handleOpenCreate}
-                        className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded-lg shadow-sm hover:brightness-110 active:scale-[0.98] transition-all flex items-center gap-2"
+                        className="flex-1 sm:flex-none justify-center px-4 py-2 bg-[var(--primary)] text-white text-xs sm:text-sm font-medium rounded-lg shadow-sm hover:brightness-110 active:scale-[0.98] transition-all flex items-center gap-2"
                     >
                         <span className="text-lg leading-none">+</span>
                         <span>Create Invoice</span>
@@ -594,8 +594,8 @@ export default function Billing() {
             </div>
 
             {/* Collection Efficiency Progress Bar */}
-            <div className="p-5 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-sm">
-                <div className="flex items-center justify-between mb-2">
+            <div className="p-4 sm:p-5 bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-mono font-medium text-[var(--muted-foreground)] uppercase tracking-wider">
                         Overall Collection Rate
                     </span>
@@ -620,23 +620,23 @@ export default function Billing() {
                         title="Overdue"
                     />
                 </div>
-                <div className="flex items-center justify-between mt-3 text-[11px] text-[var(--muted-foreground)] font-mono">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 mt-3 text-[11px] text-[var(--muted-foreground)] font-mono">
                     <span className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Paid ({formatMoney(totalCollected)})
+                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block shrink-0"></span> Paid ({formatMoney(totalCollected)})
                     </span>
                     <span className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span> Pending ({formatMoney(totalPending)})
+                        <span className="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block shrink-0"></span> Pending ({formatMoney(totalPending)})
                     </span>
                     <span className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Overdue ({formatMoney(totalOverdue)})
+                        <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block shrink-0"></span> Overdue ({formatMoney(totalOverdue)})
                     </span>
                 </div>
             </div>
 
             {/* Filter and Search Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[var(--card)] p-4 rounded-xl border border-[var(--border)] shadow-sm">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4 bg-[var(--card)] p-3.5 sm:p-4 rounded-xl border border-[var(--border)] shadow-sm">
                 {/* Search Input */}
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-0">
                     <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[var(--muted-foreground)] text-sm">
                         🔍
                     </span>
@@ -645,7 +645,7 @@ export default function Billing() {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Search by invoice #, client, matter, or description..."
-                        className="w-full pl-10 pr-4 py-2 text-sm bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] transition-colors text-[var(--foreground)]"
+                        className="w-full pl-10 pr-8 py-2 text-sm bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] transition-colors text-[var(--foreground)]"
                     />
                     {searchQuery && (
                         <button
@@ -657,14 +657,14 @@ export default function Billing() {
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
                     {/* Status Tabs */}
-                    <div className="flex items-center bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs font-mono">
+                    <div className="flex items-center overflow-x-auto bg-[var(--background)] border border-[var(--border)] rounded-lg p-1 text-xs font-mono">
                         {(["all", "pending", "partial", "paid", "overdue"] as const).map((s) => (
                             <button
                                 key={s}
                                 onClick={() => setStatusFilter(s)}
-                                className={`px-3 py-1.5 rounded capitalize transition-all ${statusFilter === s
+                                className={`px-2.5 sm:px-3 py-1.5 rounded capitalize whitespace-nowrap transition-all ${statusFilter === s
                                         ? "bg-[var(--primary)] text-white font-semibold shadow-xs"
                                         : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                                     }`}
@@ -674,32 +674,34 @@ export default function Billing() {
                         ))}
                     </div>
 
-                    {/* Client Filter */}
-                    <select
-                        value={clientFilter}
-                        onChange={(e) => setClientFilter(e.target.value)}
-                        className="text-xs py-2 px-3 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
-                    >
-                        <option value="all">All Clients</option>
-                        {clients.map((c) => (
-                            <option key={c._id || c.id} value={c._id || c.id}>
-                                {getClientName(c)}
-                            </option>
-                        ))}
-                    </select>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:flex sm:items-center">
+                        {/* Client Filter */}
+                        <select
+                            value={clientFilter}
+                            onChange={(e) => setClientFilter(e.target.value)}
+                            className="w-full sm:w-auto text-xs py-2 px-3 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                        >
+                            <option value="all">All Clients</option>
+                            {clients.map((c) => (
+                                <option key={c._id || c.id} value={c._id || c.id}>
+                                    {getClientName(c)}
+                                </option>
+                            ))}
+                        </select>
 
-                    {/* Sort Dropdown */}
-                    <select
-                        value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as any)}
-                        className="text-xs py-2 px-3 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
-                    >
-                        <option value="newest">Sort: Newest First</option>
-                        <option value="oldest">Sort: Oldest First</option>
-                        <option value="amount_desc">Amount: High to Low</option>
-                        <option value="amount_asc">Amount: Low to High</option>
-                        <option value="due_soon">Due Date: Soonest</option>
-                    </select>
+                        {/* Sort Dropdown */}
+                        <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as any)}
+                            className="w-full sm:w-auto text-xs py-2 px-3 bg-[var(--background)] border border-[var(--border)] rounded-lg outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                        >
+                            <option value="newest">Sort: Newest First</option>
+                            <option value="oldest">Sort: Oldest First</option>
+                            <option value="amount_desc">Amount: High to Low</option>
+                            <option value="amount_asc">Amount: Low to High</option>
+                            <option value="due_soon">Due Date: Soonest</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -737,8 +739,129 @@ export default function Billing() {
                         )}
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm border-collapse">
+                    <>
+                        {/* Mobile & Tablet Responsive Invoice Cards (< lg) */}
+                        <div className="lg:hidden divide-y divide-[var(--border)]">
+                            {filteredInvoices.map((inv) => {
+                                const effStatus = getEffectiveStatus(inv);
+                                const paidAmt = getAmountPaid(inv);
+                                const outstandingAmt = getOutstandingBalance(inv);
+                                const clientObj = getClientObj(inv.clientId);
+                                const clientName = getClientName(inv.clientId);
+                                const matterObj = getMatterObj(inv.caseId);
+                                const matterName = getMatterName(inv.caseId);
+                                const isDueOverdue = effStatus === "overdue";
+
+                                return (
+                                    <div key={inv._id || inv.id} className="p-4 space-y-3 hover:bg-[var(--muted)]/20 transition-colors">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <button
+                                                        onClick={() => setViewingInvoice(inv)}
+                                                        className="font-mono text-xs font-bold text-[var(--primary)] hover:underline"
+                                                    >
+                                                        {inv.invoiceNumber}
+                                                    </button>
+                                                    <span
+                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold capitalize ${effStatus === "paid"
+                                                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                                : effStatus === "overdue"
+                                                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                                                    : effStatus === "partial"
+                                                                        ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                                                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                                                            }`}
+                                                    >
+                                                        {effStatus}
+                                                    </span>
+                                                </div>
+                                                <div className="font-semibold text-sm text-[var(--foreground)] mt-1 truncate">
+                                                    {clientObj?._id ? (
+                                                        <Link to={`/internal/clients/${clientObj._id}`} className="hover:underline">
+                                                            {clientName}
+                                                        </Link>
+                                                    ) : clientName}
+                                                </div>
+                                                {matterObj && (
+                                                    <Link
+                                                        to={`/internal/matters/${matterObj._id || matterObj.id}`}
+                                                        className="text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:underline block truncate mt-0.5"
+                                                    >
+                                                        ⚖️ {matterName}
+                                                    </Link>
+                                                )}
+                                            </div>
+
+                                            <div className="text-right shrink-0">
+                                                <div className="font-mono text-sm font-bold text-[var(--foreground)]">
+                                                    {formatMoney(Number(inv.amount))}
+                                                </div>
+                                                {paidAmt > 0 && outstandingAmt > 0 && (
+                                                    <div className="text-[10px] font-mono mt-0.5">
+                                                        <div className="text-emerald-600">Paid: {formatMoney(paidAmt)}</div>
+                                                        <div className="text-amber-600 font-semibold">Bal: {formatMoney(outstandingAmt)}</div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="text-xs text-[var(--muted-foreground)] line-clamp-2">
+                                            {inv.description || "General Legal Retainer"}
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-[11px] font-mono text-[var(--muted-foreground)]">
+                                            <span className={isDueOverdue ? "text-rose-600 font-bold" : ""}>
+                                                Due: {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}{isDueOverdue ? " (Past Due)" : ""}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border)]">
+                                            <button
+                                                onClick={() => setViewingInvoice(inv)}
+                                                className="flex-1 min-w-[76px] px-2.5 py-1.5 text-xs bg-[var(--background)] border border-[var(--border)] rounded-md text-[var(--foreground)] hover:border-[var(--primary)] font-medium text-center"
+                                            >
+                                                📄 View
+                                            </button>
+                                            {outstandingAmt > 0 && (
+                                                <button
+                                                    onClick={() => handleOpenPartPayment(inv)}
+                                                    className="flex-1 min-w-[92px] px-2.5 py-1.5 text-xs bg-blue-50 text-blue-700 border border-blue-300 rounded-md hover:bg-blue-100 font-medium text-center"
+                                                >
+                                                    💵 Part Pay
+                                                </button>
+                                            )}
+                                            {effStatus !== "paid" && (
+                                                <button
+                                                    onClick={() => handleMarkPaid(inv)}
+                                                    className="flex-1 min-w-[92px] px-2.5 py-1.5 text-xs bg-emerald-50 text-emerald-700 border border-emerald-300 rounded-md hover:bg-emerald-100 font-medium text-center"
+                                                >
+                                                    ✓ Mark Paid
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => handleOpenEdit(inv)}
+                                                title="Edit Invoice"
+                                                className="px-2.5 py-1.5 text-xs border border-[var(--border)] rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                                            >
+                                                ✏️
+                                            </button>
+                                            <button
+                                                onClick={() => setDeletingId(inv._id || inv.id || "")}
+                                                title="Delete Invoice"
+                                                className="px-2.5 py-1.5 text-xs border border-rose-200 rounded-md text-rose-500 hover:bg-rose-50"
+                                            >
+                                                🗑️
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {/* Desktop Table View (>= lg) */}
+                        <div className="hidden lg:block overflow-x-auto">
+                            <table className="w-full text-left text-sm border-collapse">
                             <thead>
                                 <tr className="border-b border-[var(--border)] bg-[var(--muted)]/40 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
                                     <th className="py-3.5 px-4 font-semibold">Status</th>
@@ -933,19 +1056,20 @@ export default function Billing() {
                                         </tr>
                                     );
                                 })}
-                            </tbody>
-                        </table>
-                    </div>
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
             </div>
 
             {/* ── CREATE INVOICE MODAL ── */}
             {isCreateOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 animate-in fade-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-5">
+                <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 my-4 sm:my-8 max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-4 mb-5">
                             <div>
-                                <h3 className="font-serif text-xl font-semibold text-[var(--foreground)]">
+                                <h3 className="font-serif text-lg sm:text-xl font-semibold text-[var(--foreground)]">
                                     Generate New Invoice
                                 </h3>
                                 <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
@@ -954,14 +1078,14 @@ export default function Billing() {
                             </div>
                             <button
                                 onClick={() => setIsCreateOpen(false)}
-                                className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg p-1"
+                                className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
                             >
-                                ✕
+                                ✕ Exit
                             </button>
                         </div>
 
                         <form onSubmit={handleCreateSubmit} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                         INVOICE NUMBER *
@@ -1073,7 +1197,7 @@ export default function Billing() {
                             </div>
 
                             {/* Dates */}
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                         ISSUE DATE
@@ -1141,11 +1265,11 @@ export default function Billing() {
 
             {/* ── EDIT INVOICE MODAL ── */}
             {editingInvoice && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 animate-in fade-in zoom-in-95 duration-200">
-                        <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-5">
+                <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+                    <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 my-4 sm:my-8 max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-4 mb-5">
                             <div>
-                                <h3 className="font-serif text-xl font-semibold text-[var(--foreground)]">
+                                <h3 className="font-serif text-lg sm:text-xl font-semibold text-[var(--foreground)]">
                                     Edit Invoice {editingInvoice.invoiceNumber}
                                 </h3>
                                 <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
@@ -1154,14 +1278,14 @@ export default function Billing() {
                             </div>
                             <button
                                 onClick={() => setEditingInvoice(null)}
-                                className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg p-1"
+                                className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] shrink-0"
                             >
-                                ✕
+                                ✕ Exit
                             </button>
                         </div>
 
                         <form onSubmit={handleEditSubmit} className="space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                         INVOICE NUMBER
@@ -1240,7 +1364,7 @@ export default function Billing() {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                         DUE DATE
@@ -1301,49 +1425,49 @@ export default function Billing() {
                 const paymentHistory = Array.isArray(partPayInvoice.payments) ? partPayInvoice.payments : [];
 
                 return (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4 overflow-y-auto">
-                        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 animate-in fade-in zoom-in-95 duration-200">
-                            <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 mb-5">
-                                <div>
-                                    <h3 className="font-serif text-xl font-semibold text-[var(--foreground)] flex items-center gap-2">
+                    <div className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center bg-black/65 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+                        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl shadow-2xl max-w-lg w-full p-4 sm:p-6 my-4 sm:my-8 max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
+                            <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-4 mb-5">
+                                <div className="min-w-0">
+                                    <h3 className="font-serif text-lg sm:text-xl font-semibold text-[var(--foreground)] flex items-center gap-2">
                                         <span>💵</span> Deduct Part Payment
                                     </h3>
-                                    <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                                    <p className="text-xs text-[var(--muted-foreground)] mt-0.5 truncate">
                                         {partPayInvoice.invoiceNumber} • {getClientName(partPayInvoice.clientId)}
                                     </p>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setPartPayInvoice(null)}
-                                    className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                                    className="px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] shrink-0"
                                 >
                                     ✕ Exit
                                 </button>
                             </div>
 
                             {/* Balance Summary Strip */}
-                            <div className="grid grid-cols-3 gap-2.5 mb-5">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-5">
                                 <div className="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)]">
                                     <div className="text-[10px] font-mono uppercase text-[var(--muted-foreground)]">Total Fee</div>
-                                    <div className="font-mono text-sm font-bold text-[var(--foreground)] mt-0.5">{formatMoney(totalFee)}</div>
+                                    <div className="font-mono text-sm font-bold text-[var(--foreground)] mt-0.5 break-all">{formatMoney(totalFee)}</div>
                                 </div>
                                 <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
                                     <div className="text-[10px] font-mono uppercase text-emerald-600 dark:text-emerald-400">Paid So Far</div>
-                                    <div className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{formatMoney(paidSoFar)}</div>
+                                    <div className="font-mono text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 break-all">{formatMoney(paidSoFar)}</div>
                                 </div>
                                 <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30">
                                     <div className="text-[10px] font-mono uppercase text-amber-600 dark:text-amber-400">Outstanding Fee</div>
-                                    <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5">{formatMoney(currentOutstanding)}</div>
+                                    <div className="font-mono text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5 break-all">{formatMoney(currentOutstanding)}</div>
                                 </div>
                             </div>
 
                             <form onSubmit={handlePartPaymentSubmit} className="space-y-4">
                                 <div>
-                                    <div className="flex items-center justify-between mb-1">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-1.5">
                                         <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)]">
                                             PART PAYMENT AMOUNT TO DEDUCT ({currency}) *
                                         </label>
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center gap-1 flex-wrap">
                                             {[
                                                 { label: "25%", val: Math.round(currentOutstanding * 0.25) },
                                                 { label: "50%", val: Math.round(currentOutstanding * 0.5) },
@@ -1392,7 +1516,7 @@ export default function Billing() {
                                     </div>
                                 )}
 
-                                <div className="grid grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                             PAYMENT METHOD
@@ -1423,7 +1547,7 @@ export default function Billing() {
                                     </div>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-xs font-mono font-medium text-[var(--muted-foreground)] mb-1">
                                             RECEIPT / TRANSFER REF
@@ -1494,39 +1618,39 @@ export default function Billing() {
 
             {/* ── VIEW / PRINT STATEMENT MODAL ── */}
             {viewingInvoice && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 overflow-y-auto">
-                    <div className="bg-white text-slate-900 rounded-2xl shadow-2xl max-w-2xl w-full p-8 my-8 relative">
-                        {/* Action buttons (hidden on print) */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-6 border-b border-slate-200 mb-6 print:hidden">
+                <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/70 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto">
+                    <div className="bg-white text-slate-900 rounded-xl sm:rounded-2xl shadow-2xl max-w-2xl w-full p-4 sm:p-6 md:p-8 my-2 sm:my-6 max-h-[94vh] overflow-y-auto relative">
+                        {/* Action buttons (sticky & hidden on print) */}
+                        <div className="sticky top-0 z-10 -mx-4 sm:-mx-6 md:-mx-8 px-4 sm:px-6 md:px-8 pt-1 pb-4 mb-5 bg-white/95 backdrop-blur-xs border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 print:hidden">
                             <span className="text-xs font-mono text-slate-500 uppercase tracking-widest font-semibold">
                                 Legal Statement of Fee
                             </span>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                 <button
                                     onClick={() => window.print()}
-                                    className="px-3.5 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors flex items-center gap-1.5 shadow-sm"
+                                    className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 transition-colors flex items-center gap-1.5 shadow-sm"
                                 >
-                                    🖨️ Print / Save PDF
+                                    🖨️ Print / PDF
                                 </button>
                                 {getOutstandingBalance(viewingInvoice) > 0 && (
                                     <button
                                         onClick={() => handleOpenPartPayment(viewingInvoice)}
-                                        className="px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors shadow-sm"
+                                        className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700 transition-colors shadow-sm"
                                     >
-                                        💵 Part Payment
+                                        💵 Part Pay
                                     </button>
                                 )}
                                 {getEffectiveStatus(viewingInvoice) !== "paid" && (
                                     <button
                                         onClick={() => handleMarkPaid(viewingInvoice)}
-                                        className="px-3.5 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition-colors shadow-sm"
+                                        className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-medium hover:bg-emerald-700 transition-colors shadow-sm"
                                     >
                                         ✓ Mark Paid
                                     </button>
                                 )}
                                 <button
                                     onClick={() => setViewingInvoice(null)}
-                                    className="px-3.5 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
+                                    className="px-3 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1"
                                 >
                                     ✕ Exit Invoice
                                 </button>
@@ -1534,38 +1658,42 @@ export default function Billing() {
                         </div>
 
                         {/* Statement Body (Printable) */}
-                        <div className="space-y-6">
+                        <div className="space-y-5 sm:space-y-6">
                             {/* Firm Letterhead Header */}
-                            <div className="flex items-start justify-between">
-                                <div className="flex items-center gap-3">
-                                    <img src={logo} alt="Stalwart Law Consult" className="h-10 w-auto object-contain" />
-                                    <div>
-                                        <h2 className="font-serif text-xl font-bold tracking-tight text-slate-900">
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                                    <img src={logo} alt="Stalwart Law Consult" className="h-9 sm:h-10 w-auto object-contain shrink-0" />
+                                    <div className="min-w-0">
+                                        <h2 className="font-serif text-lg sm:text-xl font-bold tracking-tight text-slate-900">
                                             STALWART LAW CONSULT
                                         </h2>
-                                        <p className="text-[11px] text-slate-500 tracking-wide uppercase">
-                                            Barristers, Solicitors & Legal Practitioners
+                                        <p className="text-[10px] sm:text-[11px] text-slate-500 tracking-wide uppercase">
+                                            Barristers, Solicitors &amp; Legal Practitioners
                                         </p>
-                                        <p className="text-[11px] text-slate-400">
+                                        <p className="text-[10px] sm:text-[11px] text-slate-400 break-words">
                                             29 Bende Street, Old Port Harcourt Township, Port Harcourt, Rivers State, Nigeria · info@stalwartlaw.com
                                         </p>
                                     </div>
                                 </div>
 
-                                <div className="text-right">
-                                    <div className="font-serif text-2xl font-bold text-slate-900 tracking-tight">
-                                        FEE NOTE
+                                <div className="sm:text-right shrink-0 flex sm:block items-center justify-between border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
+                                    <div>
+                                        <div className="font-serif text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                                            FEE NOTE
+                                        </div>
+                                        <div className="font-mono text-xs font-bold text-slate-600">
+                                            {viewingInvoice.invoiceNumber}
+                                        </div>
                                     </div>
-                                    <div className="font-mono text-xs font-bold text-slate-600">
-                                        {viewingInvoice.invoiceNumber}
-                                    </div>
-                                    <div className="mt-1">
+                                    <div className="sm:mt-1">
                                         <span
                                             className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider ${getEffectiveStatus(viewingInvoice) === "paid"
                                                     ? "bg-emerald-100 text-emerald-800"
                                                     : getEffectiveStatus(viewingInvoice) === "overdue"
                                                         ? "bg-rose-100 text-rose-800"
-                                                        : "bg-amber-100 text-amber-800"
+                                                        : getEffectiveStatus(viewingInvoice) === "partial"
+                                                            ? "bg-blue-100 text-blue-800"
+                                                            : "bg-amber-100 text-amber-800"
                                                 }`}
                                         >
                                             {getEffectiveStatus(viewingInvoice)}
@@ -1575,27 +1703,27 @@ export default function Billing() {
                             </div>
 
                             {/* Client & Metadata Grid */}
-                            <div className="grid grid-cols-2 gap-6 p-4 bg-slate-50 rounded-xl border border-slate-200/80 text-xs">
-                                <div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 p-3.5 sm:p-4 bg-slate-50 rounded-xl border border-slate-200/80 text-xs">
+                                <div className="min-w-0">
                                     <div className="font-mono text-[10px] text-slate-400 uppercase tracking-wider font-semibold mb-1">
                                         BILLED TO:
                                     </div>
-                                    <div className="font-bold text-slate-900 text-sm">
+                                    <div className="font-bold text-slate-900 text-sm break-words">
                                         {getClientName(viewingInvoice.clientId)}
                                     </div>
                                     {getClientObj(viewingInvoice.clientId)?.companyName && (
-                                        <div className="text-slate-600">
+                                        <div className="text-slate-600 break-words">
                                             {getClientObj(viewingInvoice.clientId)?.companyName}
                                         </div>
                                     )}
                                     {getClientObj(viewingInvoice.clientId)?.email && (
-                                        <div className="text-slate-500 font-mono mt-0.5">
+                                        <div className="text-slate-500 font-mono mt-0.5 break-all">
                                             {getClientObj(viewingInvoice.clientId)?.email}
                                         </div>
                                     )}
                                 </div>
 
-                                <div className="space-y-1.5 text-right">
+                                <div className="space-y-1.5 sm:text-right border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-200/70">
                                     <div>
                                         <span className="text-slate-400 font-mono text-[10px] uppercase mr-2">Issue Date:</span>
                                         <span className="font-mono font-medium text-slate-800">
@@ -1611,7 +1739,7 @@ export default function Billing() {
                                     {viewingInvoice.caseId && (
                                         <div>
                                             <span className="text-slate-400 font-mono text-[10px] uppercase mr-2">Matter Ref:</span>
-                                            <span className="font-serif font-semibold text-slate-800">
+                                            <span className="font-serif font-semibold text-slate-800 break-words">
                                                 {getMatterName(viewingInvoice.caseId)}
                                             </span>
                                         </div>
@@ -1620,47 +1748,47 @@ export default function Billing() {
                             </div>
 
                             {/* Line Item Table */}
-                            <div className="border border-slate-200 rounded-xl overflow-hidden">
+                            <div className="border border-slate-200 rounded-xl overflow-x-auto">
                                 <table className="w-full text-left text-xs">
                                     <thead>
                                         <tr className="bg-slate-100/80 border-b border-slate-200 font-mono text-slate-500 uppercase tracking-wider">
-                                            <th className="py-2.5 px-4">Item Description</th>
-                                            <th className="py-2.5 px-4 text-right">Amount</th>
+                                            <th className="py-2.5 px-3 sm:px-4">Item Description</th>
+                                            <th className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">Amount</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
                                         <tr>
-                                            <td className="py-4 px-4">
-                                                <div className="font-semibold text-slate-900 text-sm mb-0.5">
+                                            <td className="py-3.5 sm:py-4 px-3 sm:px-4">
+                                                <div className="font-semibold text-slate-900 text-xs sm:text-sm mb-0.5">
                                                     {viewingInvoice.description || "Professional Legal Services Rendered"}
                                                 </div>
                                                 <div className="text-slate-500 text-[11px]">
                                                     Legal representation, consultation, and litigation disbursements as agreed under counsel mandate.
                                                 </div>
                                             </td>
-                                            <td className="py-4 px-4 text-right font-mono font-bold text-sm text-slate-900">
+                                            <td className="py-3.5 sm:py-4 px-3 sm:px-4 text-right font-mono font-bold text-xs sm:text-sm text-slate-900 whitespace-nowrap">
                                                 {formatMoney(Number(viewingInvoice.amount))}
                                             </td>
                                         </tr>
                                     </tbody>
                                     <tfoot>
                                         <tr className="bg-slate-50 border-t border-slate-200 font-mono">
-                                            <td className="py-2.5 px-4 text-right text-slate-600">GROSS FEE ({currency}):</td>
-                                            <td className="py-2.5 px-4 text-right text-sm text-slate-800 font-semibold">
+                                            <td className="py-2.5 px-3 sm:px-4 text-right text-slate-600 text-[11px] sm:text-xs">GROSS FEE ({currency}):</td>
+                                            <td className="py-2.5 px-3 sm:px-4 text-right text-xs sm:text-sm text-slate-800 font-semibold whitespace-nowrap">
                                                 {formatMoney(Number(viewingInvoice.amount))}
                                             </td>
                                         </tr>
                                         {getAmountPaid(viewingInvoice) > 0 && (
                                             <tr className="bg-emerald-50/70 border-t border-slate-200 font-mono">
-                                                <td className="py-2.5 px-4 text-right text-emerald-700">LESS: PART PAYMENTS RECEIVED:</td>
-                                                <td className="py-2.5 px-4 text-right text-sm text-emerald-700 font-bold">
+                                                <td className="py-2.5 px-3 sm:px-4 text-right text-emerald-700 text-[11px] sm:text-xs">LESS: PART PAYMENTS:</td>
+                                                <td className="py-2.5 px-3 sm:px-4 text-right text-xs sm:text-sm text-emerald-700 font-bold whitespace-nowrap">
                                                     - {formatMoney(getAmountPaid(viewingInvoice))}
                                                 </td>
                                             </tr>
                                         )}
                                         <tr className="bg-slate-100 border-t border-slate-300 font-mono font-bold">
-                                            <td className="py-3 px-4 text-right text-slate-800">OUTSTANDING BALANCE DUE ({currency}):</td>
-                                            <td className="py-3 px-4 text-right text-base text-slate-900 font-serif font-bold">
+                                            <td className="py-3 px-3 sm:px-4 text-right text-slate-800 text-[11px] sm:text-xs">OUTSTANDING BALANCE ({currency}):</td>
+                                            <td className="py-3 px-3 sm:px-4 text-right text-sm sm:text-base text-slate-900 font-serif font-bold whitespace-nowrap">
                                                 {formatMoney(getOutstandingBalance(viewingInvoice))}
                                             </td>
                                         </tr>
@@ -1671,13 +1799,13 @@ export default function Billing() {
                             {/* Itemized Part Payment Deductions */}
                             {Array.isArray(viewingInvoice.payments) && viewingInvoice.payments.length > 0 && (
                                 <div className="border border-emerald-200 bg-emerald-50/40 rounded-xl overflow-hidden text-xs">
-                                    <div className="px-4 py-2 bg-emerald-100/60 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                                    <div className="px-3.5 sm:px-4 py-2 bg-emerald-100/60 font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-800">
                                         Part Payment &amp; Deduction History ({viewingInvoice.payments.length})
                                     </div>
                                     <div className="divide-y divide-emerald-100">
                                         {viewingInvoice.payments.map((p, idx) => (
-                                            <div key={idx} className="px-4 py-2 flex items-center justify-between gap-2 text-slate-700">
-                                                <div>
+                                            <div key={idx} className="px-3.5 sm:px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-slate-700">
+                                                <div className="min-w-0">
                                                     <span className="font-semibold text-slate-900">{p.method || "Payment"}</span>
                                                     {p.reference && <span className="font-mono text-slate-500 ml-1.5">Ref: {p.reference}</span>}
                                                     {p.note && <span className="text-slate-500 ml-1.5">— {p.note}</span>}
@@ -1695,11 +1823,11 @@ export default function Billing() {
                             )}
 
                             {/* Payment Instructions */}
-                            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5">
+                            <div className="p-3.5 sm:p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5">
                                 <div className="font-mono text-[10px] text-slate-500 uppercase font-bold tracking-wider">
-                                    REMITTANCE & WIRE INSTRUCTIONS
+                                    REMITTANCE &amp; WIRE INSTRUCTIONS
                                 </div>
-                                <div className="grid grid-cols-2 gap-4 text-slate-700 font-mono text-[11px] pt-1">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4 text-slate-700 font-mono text-[11px] pt-1">
                                     <div>
                                         <span className="text-slate-400">Bank Name:</span> First Bank of Nigeria
                                     </div>
@@ -1716,12 +1844,12 @@ export default function Billing() {
                             </div>
 
                             {/* Signature Footer */}
-                            <div className="flex items-end justify-between pt-4 border-t border-slate-200 text-xs text-slate-500">
+                            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-4 border-t border-slate-200 text-xs text-slate-500">
                                 <div>
                                     <p className="italic">Thank you for retaining Stalwart Law Consult.</p>
                                     <p className="text-[10px] text-slate-400">Questions? Contact accounts@stalwartlaw.com</p>
                                 </div>
-                                <div className="text-right">
+                                <div className="sm:text-right">
                                     <div className="font-serif italic font-bold text-slate-800 text-sm mb-1">
                                         Stalwart Law Consult
                                     </div>
@@ -1734,7 +1862,7 @@ export default function Billing() {
                                 <button
                                     type="button"
                                     onClick={() => setViewingInvoice(null)}
-                                    className="px-5 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors"
+                                    className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition-colors"
                                 >
                                     ← Exit Invoice Statement
                                 </button>

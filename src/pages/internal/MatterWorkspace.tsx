@@ -710,25 +710,18 @@ export default function MatterWorkspace() {
 
             {/* Billing View */}
             {activeTab === 'billing' && (
-                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm">
-                    <div className="flex items-center justify-between p-6 border-b border-[var(--border)]">
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-6 border-b border-[var(--border)]">
                         <div>
-                            <h2 className="font-serif text-xl font-semibold text-[var(--foreground)]">Billing & Invoicing</h2>
+                            <h2 className="font-serif text-xl font-semibold text-[var(--foreground)]">Billing &amp; Invoicing</h2>
                             <p className="text-sm text-[var(--muted-foreground)] mt-1">Manage ledgers, billable expenses, and pending proformas tied to this case.</p>
                         </div>
                         <button
                             onClick={() => setIsCreatingInvoice(true)}
-                            className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all flex items-center gap-2"
+                            className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all flex items-center justify-center gap-2 shrink-0"
                         >
                             <span className="text-lg leading-none">+</span> Create Invoice
                         </button>
-                    </div>
-
-                    <div className="grid grid-cols-5 text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/50 p-4 border-b border-[var(--border)]">
-                        <div className="col-span-2">Invoice #</div>
-                        <div>Amount</div>
-                        <div>Due Date</div>
-                        <div className="text-right">Status</div>
                     </div>
 
                     {invoicesList.length === 0 ? (
@@ -736,23 +729,75 @@ export default function MatterWorkspace() {
                             No invoices generated for this matter workspace yet.
                         </div>
                     ) : (
-                        invoicesList.map((inv: any) => (
-                            <div key={inv._id || inv.id} className="grid grid-cols-5 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
-                                <div className="col-span-2 font-medium text-[var(--foreground)] pr-4">
-                                    <div className="mb-0.5">{inv.invoiceNumber}</div>
-                                    <div className="text-xs text-[var(--muted-foreground)] line-clamp-1">{inv.description || '--'}</div>
-                                </div>
-                                <div className="font-mono text-[var(--foreground)]">
-                                    ${Number(inv.amount).toFixed(2)}
-                                </div>
-                                <div className="text-[var(--foreground)]">{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '--'}</div>
-                                <div className="text-right">
-                                    <span className={`text-xs px-2 py-1 flex items-center justify-center ml-auto w-max rounded font-medium capitalize ${inv.status === 'paid' ? 'bg-green-100 text-green-700' : inv.status === 'overdue' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
-                                        {inv.status || 'pending'}
-                                    </span>
-                                </div>
+                        <>
+                            {/* Mobile Invoice Cards */}
+                            <div className="md:hidden divide-y divide-[var(--border)]">
+                                {invoicesList.map((inv: any) => {
+                                    const total = Number(inv.amount) || 0;
+                                    const paid = Number(inv.amountPaid) || 0;
+                                    const bal = Math.max(0, total - paid);
+                                    return (
+                                        <div key={inv._id || inv.id} className="p-4 space-y-2">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="font-mono text-xs font-bold text-[var(--foreground)]">{inv.invoiceNumber}</div>
+                                                    <div className="text-xs text-[var(--muted-foreground)] line-clamp-2 mt-0.5">{inv.description || '--'}</div>
+                                                </div>
+                                                <span className={`text-[10px] px-2 py-0.5 rounded font-medium capitalize shrink-0 ${inv.status === 'paid' ? 'bg-green-100 text-green-700' : inv.status === 'overdue' ? 'bg-rose-100 text-rose-700' : inv.status === 'partial' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                    {inv.status || 'pending'}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between text-xs pt-1">
+                                                <span className="text-[var(--muted-foreground)]">
+                                                    Due: {inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '--'}
+                                                </span>
+                                                <div className="text-right font-mono">
+                                                    <div className="font-bold text-[var(--foreground)]">₦{total.toLocaleString()}</div>
+                                                    {paid > 0 && bal > 0 && (
+                                                        <div className="text-[10px] text-amber-600">Bal: ₦{bal.toLocaleString()}</div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
-                        ))
+
+                            {/* Desktop Table */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <div className="grid grid-cols-5 text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/50 p-4 border-b border-[var(--border)]">
+                                    <div className="col-span-2">Invoice #</div>
+                                    <div>Amount / Balance</div>
+                                    <div>Due Date</div>
+                                    <div className="text-right">Status</div>
+                                </div>
+                                {invoicesList.map((inv: any) => {
+                                    const total = Number(inv.amount) || 0;
+                                    const paid = Number(inv.amountPaid) || 0;
+                                    const bal = Math.max(0, total - paid);
+                                    return (
+                                        <div key={inv._id || inv.id} className="grid grid-cols-5 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
+                                            <div className="col-span-2 font-medium text-[var(--foreground)] pr-4">
+                                                <div className="mb-0.5">{inv.invoiceNumber}</div>
+                                                <div className="text-xs text-[var(--muted-foreground)] line-clamp-1">{inv.description || '--'}</div>
+                                            </div>
+                                            <div className="font-mono text-[var(--foreground)]">
+                                                <div>₦{total.toLocaleString()}</div>
+                                                {paid > 0 && bal > 0 && (
+                                                    <div className="text-[11px] text-amber-600">Bal: ₦{bal.toLocaleString()}</div>
+                                                )}
+                                            </div>
+                                            <div className="text-[var(--foreground)]">{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '--'}</div>
+                                            <div className="text-right">
+                                                <span className={`text-xs px-2 py-1 flex items-center justify-center ml-auto w-max rounded font-medium capitalize ${inv.status === 'paid' ? 'bg-green-100 text-green-700' : inv.status === 'overdue' ? 'bg-rose-100 text-rose-700' : inv.status === 'partial' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                    {inv.status || 'pending'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </>
                     )}
                 </div>
             )}
