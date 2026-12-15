@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getSession } from "../../auth";
-import { fetchMatters, fetchClients, fetchUsers, createMatter, updateMatter } from "../../api";
+import { fetchMatters, fetchClients, fetchUsers, createMatter, updateMatter, deleteMatter } from "../../api";
 import { COURTS, NIGERIAN_STATES } from "../../data";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 import MoveMatterClientModal from "../../components/MoveMatterClientModal";
@@ -9,6 +9,7 @@ import MoveMatterClientModal from "../../components/MoveMatterClientModal";
 export default function Matters() {
     const session = getSession();
     const isAdmin = session?.role === 'super_admin' || session?.role === 'exec_secretary';
+    const isSuperAdmin = session?.role === 'super_admin';
     const isLawyer = session?.role === 'lawyer';
 
     const [searchTerm, setSearchTerm] = useState("");
@@ -23,6 +24,8 @@ export default function Matters() {
     const [updateTargetClient, setUpdateTargetClient] = useState<any | null>(null);
     const [updateTargetMatterId, setUpdateTargetMatterId] = useState<string>("");
     const [moveClientTarget, setMoveClientTarget] = useState<any | null>(null);
+    const [deleteMatterTarget, setDeleteMatterTarget] = useState<any | null>(null);
+    const [deletingMatter, setDeletingMatter] = useState(false);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -219,6 +222,24 @@ export default function Matters() {
         }
     };
 
+    const handleConfirmDeleteMatter = async () => {
+        if (!deleteMatterTarget || !isSuperAdmin) return;
+        const targetId = (deleteMatterTarget._id || deleteMatterTarget.id || "").toString();
+        setDeletingMatter(true);
+        try {
+            const res = await deleteMatter(targetId);
+            setCasesList(prev => prev.filter(c => (c._id || c.id)?.toString() !== targetId));
+            setRawMatters(prev => prev.filter(m => (m._id || m.id)?.toString() !== targetId));
+            setDeleteMatterTarget(null);
+            setToastMsg(res?.message || `Case "${deleteMatterTarget.title}" permanently deleted.`);
+            setTimeout(() => setToastMsg(null), 6000);
+        } catch (err: any) {
+            alert(err.message || "Failed to delete case.");
+        } finally {
+            setDeletingMatter(false);
+        }
+    };
+
     const handleArchive = async (id: string, status: string) => {
         try {
             await updateMatter(id, { status });
@@ -273,6 +294,56 @@ export default function Matters() {
                 <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
                     <span>✓ {toastMsg}</span>
                     <button onClick={() => setToastMsg(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
+
+            {/* Super Admin Case Delete Confirmation Modal */}
+            {isSuperAdmin && deleteMatterTarget && (
+                <div
+                    className="fixed inset-0 bg-black/60 z-[210] flex items-center justify-center p-4 backdrop-blur-sm"
+                    onClick={() => !deletingMatter && setDeleteMatterTarget(null)}
+                >
+                    <div
+                        className="bg-[var(--card)] w-full max-w-md rounded-xl shadow-2xl p-6 border border-rose-500/40 animate-fade-in"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-center gap-3 mb-3">
+                            <span className="w-10 h-10 rounded-full bg-rose-500/15 text-rose-600 flex items-center justify-center text-xl shrink-0">
+                                🗑️
+                            </span>
+                            <div>
+                                <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">
+                                    Permanently Delete Case?
+                                </h2>
+                                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                                    Super Administrator Action — Irreversible
+                                </p>
+                            </div>
+                        </div>
+                        <p className="text-xs text-[var(--muted-foreground)] leading-relaxed mb-4">
+                            Are you sure you want to permanently delete{" "}
+                            <strong className="text-[var(--foreground)]">{deleteMatterTarget.title}</strong>{" "}
+                            ({deleteMatterTarget.caseNumber || deleteMatterTarget.matterNumber})? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+                            <button
+                                type="button"
+                                disabled={deletingMatter}
+                                onClick={() => setDeleteMatterTarget(null)}
+                                className="px-4 py-2 border border-[var(--border)] text-xs font-medium rounded hover:bg-[var(--muted)] text-[var(--foreground)]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deletingMatter}
+                                onClick={handleConfirmDeleteMatter}
+                                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded shadow-sm disabled:opacity-50"
+                            >
+                                {deletingMatter ? "Deleting..." : "Yes, Delete Case"}
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -853,6 +924,16 @@ export default function Matters() {
                                                 <span>↩️</span> Restore
                                             </button>
                                         )
+                                    )}
+                                    {isSuperAdmin && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setDeleteMatterTarget(c)}
+                                            className="px-2 py-1 border border-rose-300 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 rounded transition-colors flex items-center gap-1"
+                                            title="Permanently delete this case (Super Admin only)"
+                                        >
+                                            <span>🗑️</span> Delete
+                                        </button>
                                     )}
                                     <Link to={`/internal/matters/${c._id || c.id}`} className="px-3 py-1 border border-[var(--primary)] text-[var(--primary)] rounded font-medium hover:bg-[var(--primary)] hover:text-white transition-colors">
                                         Workspace

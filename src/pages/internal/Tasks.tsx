@@ -90,9 +90,19 @@ export default function Tasks() {
             });
 
             if (isLawyer) {
-                showMessage("Task submitted successfully. It is now awaiting Admin approval.", "success");
+                showMessage(
+                    newTaskAssignee
+                        ? "Task submitted for Admin approval and assigned counsel notified."
+                        : "Task submitted successfully. It is now awaiting Admin approval.",
+                    "success",
+                );
             } else {
-                showMessage("Task created and approved.", "success");
+                showMessage(
+                    newTaskAssignee
+                        ? "Task created, approved, and assigned counsel notified."
+                        : "Task created and approved.",
+                    "success",
+                );
             }
 
             setNewTaskTitle("");

@@ -145,6 +145,23 @@ export async function reassignMatterClient(
     return res.json();
 }
 
+export async function deleteMatter(id: string, reason?: string) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/matters/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            reason,
+            userRole: session?.role,
+        }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to delete case');
+    }
+    return res.json();
+}
+
 export async function updateDocument(id: string, data: any) {
     const res = await fetch(`${API_BASE}/documents/${id}`, {
         method: 'PATCH',
@@ -172,6 +189,25 @@ export async function updateDocumentCategory(id: string, category: string, reaso
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message || 'Failed to update document category');
+    }
+    return res.json();
+}
+
+export async function bulkUpdateDocumentCategory(documentIds: string[], category: string, reason?: string) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/documents/bulk-category`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            documentIds,
+            category,
+            reason,
+            userRole: session?.role,
+        }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to move documents to the selected category');
     }
     return res.json();
 }
@@ -452,6 +488,30 @@ export async function cancelDocumentAlteration(requestId: string) {
 export async function fetchTasks() {
     const res = await fetch(`${API_BASE}/tasks`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch tasks');
+    return res.json();
+}
+
+export async function fetchTaskNotifications(): Promise<{ notifications: any[]; unreadCount: number }> {
+    const res = await fetch(`${API_BASE}/tasks/notifications`, { headers: getAuthHeaders() });
+    if (!res.ok) return { notifications: [], unreadCount: 0 };
+    return res.json();
+}
+
+export async function markTaskNotificationRead(notifId: string) {
+    const res = await fetch(`${API_BASE}/tasks/notifications/${notifId}/read`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+    });
+    if (!res.ok) return null;
+    return res.json();
+}
+
+export async function markAllTaskNotificationsRead() {
+    const res = await fetch(`${API_BASE}/tasks/notifications/read-all`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+    });
+    if (!res.ok) return { modifiedCount: 0 };
     return res.json();
 }
 

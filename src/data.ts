@@ -53,6 +53,8 @@ export type NigerianState = typeof NIGERIAN_STATES[number];
 export const DOCUMENT_CATEGORIES = [
   "Court Processes",
   "Exhibits",
+  "Judgement",
+  "Ruling",
   "Agreements",
   "Letter",
   "Petition",
@@ -78,6 +80,8 @@ export function normalizeDocumentCategory(category?: string): DocumentCategory {
 
   const lower = raw.toLowerCase();
   if (lower.includes("exhibit") || lower.includes("evidence")) return "Exhibits";
+  if (lower.includes("judgement") || lower.includes("judgment")) return "Judgement";
+  if (lower.includes("ruling")) return "Ruling";
   if (lower.includes("agreement") || lower.includes("contract")) return "Agreements";
   if (lower.includes("letter") || lower.includes("correspondence")) return "Letter";
   if (lower.includes("petition")) return "Petition";
@@ -106,6 +110,20 @@ export function getDocumentCategoryMeta(category?: string): {
         icon: "📎",
         badgeClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30",
         iconBoxClass: "bg-amber-500/10 border-amber-500/20",
+      };
+    case "Judgement":
+      return {
+        label,
+        icon: "👨‍⚖️",
+        badgeClass: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border-yellow-500/35",
+        iconBoxClass: "bg-yellow-500/15 border-yellow-500/25",
+      };
+    case "Ruling":
+      return {
+        label,
+        icon: "🔨",
+        badgeClass: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30",
+        iconBoxClass: "bg-orange-500/10 border-orange-500/20",
       };
     case "Agreements":
       return {

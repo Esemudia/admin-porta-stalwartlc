@@ -1,6 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getSession, clearSession, canAccessNav, canAccessPortal } from "../../auth";
+import {
+    fetchTaskNotifications,
+    markTaskNotificationRead,
+    markAllTaskNotificationsRead,
+} from "../../api";
 import logo from "../../assets/logo.png";
 
 export const navItems = [
@@ -24,6 +29,11 @@ export default function Shell() {
     const navigate = useNavigate();
     const [session, setSession] = useState(getSession());
     const [, setPermRevision] = useState(0);
+    const [notifications, setNotifications] = useState<any[]>([]);
+    const [notifOpen, setNotifOpen] = useState(false);
+    const [liveTaskToast, setLiveTaskToast] = useState<{ title: string; subtitle?: string; matterId?: string } | null>(null);
+    const knownNotifIdsRef = useRef<Set<string>>(new Set());
+    const hasLoadedNotifsRef = useRef(false);
 
     // Sync session and role permissions across tabs or live updates
     useEffect(() => {
@@ -40,6 +50,71 @@ export default function Shell() {
             window.removeEventListener("storage", handlePermChange);
         };
     }, []);
+
+    // Live polling for Counsel Task Assignment Notifications
+    useEffect(() => {
+        if (!session) return;
+        let cancelled = false;
+
+        const loadNotifs = async () => {
+            try {
+                const data = await fetchTaskNotifications();
+                if (cancelled) return;
+                const list = Array.isArray(data?.notifications) ? data.notifications : [];
+
+                if (hasLoadedNotifsRef.current) {
+                    const fresh = list.find(
+                        (n: any) => n.isRead === false && !knownNotifIdsRef.current.has(String(n._id || n.id)),
+                    );
+                    if (fresh) {
+                        setLiveTaskToast({
+                            title: fresh.subject || "New Task Assigned",
+                            subtitle: fresh.matterTitle || fresh.senderName || "Tap to view in Tasks",
+                            matterId: fresh.matterId ? String(fresh.matterId) : undefined,
+                        });
+                        setTimeout(() => setLiveTaskToast(null), 8000);
+                    }
+                }
+
+                list.forEach((n: any) => {
+                    if (n._id || n.id) knownNotifIdsRef.current.add(String(n._id || n.id));
+                });
+                hasLoadedNotifsRef.current = true;
+                setNotifications(list);
+            } catch {
+                // Ignore transient polling failures
+            }
+        };
+
+        loadNotifs();
+        const interval = setInterval(loadNotifs, 30_000);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [session?.userId, session?.email]);
+
+    const unreadNotifCount = notifications.filter((n: any) => n.isRead === false).length;
+
+    const handleOpenNotification = async (notif: any) => {
+        const id = notif?._id || notif?.id;
+        if (id && notif.isRead === false) {
+            setNotifications(prev => prev.map(n => ((n._id || n.id) === id ? { ...n, isRead: true } : n)));
+            markTaskNotificationRead(String(id)).catch(() => null);
+        }
+        setNotifOpen(false);
+        if (notif?.matterId && canAccessNav(session?.role, "matters")) {
+            navigate(`/internal/matters/${notif.matterId}`);
+        } else {
+            navigate("/internal/tasks");
+        }
+    };
+
+    const handleMarkAllNotifsRead = async () => {
+        if (unreadNotifCount === 0) return;
+        setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+        await markAllTaskNotificationsRead().catch(() => null);
+    };
 
     const handleLogout = () => {
         clearSession();
@@ -197,12 +272,162 @@ export default function Shell() {
                                 ⚙️
                             </Link>
                         )}
-                        <button className="text-[var(--primary)] hover:opacity-70 relative p-2 rounded-full hover:bg-[var(--primary)]/5 transition-colors" title="Notifications">
-                            🔔
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
-                        </button>
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={() => setNotifOpen(v => !v)}
+                                className="text-[var(--primary)] hover:opacity-80 relative p-2 rounded-full hover:bg-[var(--primary)]/5 transition-colors cursor-pointer"
+                                title="Task Notifications"
+                                aria-label="Task Notifications"
+                            >
+                                🔔
+                                {unreadNotifCount > 0 && (
+                                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center border border-white shadow-sm">
+                                        {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
+                                    </span>
+                                )}
+                            </button>
+
+                            {notifOpen && (
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-40"
+                                        onClick={() => setNotifOpen(false)}
+                                    />
+                                    <div className="absolute right-0 mt-2 w-80 sm:w-96 max-h-[70vh] overflow-y-auto bg-white rounded-xl shadow-2xl border border-slate-200 z-50 text-left">
+                                        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50 rounded-t-xl">
+                                            <div>
+                                                <div className="text-sm font-semibold text-slate-900">
+                                                    Counsel Notifications
+                                                </div>
+                                                <div className="text-[11px] text-slate-500">
+                                                    {unreadNotifCount > 0
+                                                        ? `${unreadNotifCount} unread task ${unreadNotifCount === 1 ? "assignment" : "assignments"}`
+                                                        : "All caught up"}
+                                                </div>
+                                            </div>
+                                            {unreadNotifCount > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleMarkAllNotifsRead}
+                                                    className="text-xs text-[var(--primary)] font-medium hover:underline"
+                                                >
+                                                    Mark all read
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {notifications.length === 0 ? (
+                                            <div className="p-8 text-center text-xs text-slate-500">
+                                                <div className="text-2xl mb-1 opacity-50">🔔</div>
+                                                No task notifications yet. You will be alerted here whenever a task is assigned to you.
+                                            </div>
+                                        ) : (
+                                            <div className="divide-y divide-slate-100">
+                                                {notifications.map((notif: any) => (
+                                                    <button
+                                                        key={notif._id || notif.id}
+                                                        type="button"
+                                                        onClick={() => handleOpenNotification(notif)}
+                                                        className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors flex flex-col gap-1 ${
+                                                            notif.isRead === false ? "bg-amber-50/70 border-l-4 border-l-[var(--accent)]" : ""
+                                                        }`}
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="text-xs font-semibold text-slate-900 line-clamp-1">
+                                                                {notif.isRead === false && (
+                                                                    <span className="inline-block mr-1.5 px-1.5 py-0.5 text-[9px] font-bold bg-red-600 text-white rounded">
+                                                                        NEW
+                                                                    </span>
+                                                                )}
+                                                                {notif.subject || "New Task Assigned"}
+                                                            </span>
+                                                            <span className="text-[10px] text-slate-400 shrink-0">
+                                                                {new Date(notif.createdAt || notif.sentAt).toLocaleDateString()}
+                                                            </span>
+                                                        </div>
+                                                        {notif.matterTitle && (
+                                                            <div className="text-[11px] text-[var(--primary)] font-medium truncate">
+                                                                ⚖️ {notif.matterTitle}
+                                                            </div>
+                                                        )}
+                                                        <div className="text-[11px] text-slate-600 line-clamp-2">
+                                                            Assigned by {notif.senderName || "Administration"}
+                                                            {notif.followUpDate
+                                                                ? ` • Due ${new Date(notif.followUpDate).toLocaleDateString()}`
+                                                                : ""}
+                                                        </div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 rounded-b-xl flex justify-between items-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setNotifOpen(false);
+                                                    navigate("/internal/tasks");
+                                                }}
+                                                className="text-xs font-semibold text-[var(--primary)] hover:underline"
+                                            >
+                                                Open Tasks Board →
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNotifOpen(false)}
+                                                className="text-xs text-slate-500 hover:text-slate-800"
+                                            >
+                                                Close
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     </div>
                 </header>
+
+                {/* Live Toast Alert for Incoming Task Assignments */}
+                {liveTaskToast && (
+                    <div
+                        onClick={() => {
+                            const mid = liveTaskToast.matterId;
+                            setLiveTaskToast(null);
+                            if (mid && canAccessNav(session?.role, "matters")) {
+                                navigate(`/internal/matters/${mid}`);
+                            } else {
+                                navigate("/internal/tasks");
+                            }
+                        }}
+                        className="fixed bottom-5 right-5 z-[120] max-w-sm bg-[var(--primary)] text-white border border-[var(--accent)] rounded-xl shadow-2xl p-4 cursor-pointer flex items-start gap-3 animate-fade-in"
+                    >
+                        <span className="text-xl shrink-0">🔔</span>
+                        <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)] font-bold">
+                                Task Assigned to You
+                            </div>
+                            <div className="text-sm font-semibold mt-0.5 line-clamp-2">
+                                {liveTaskToast.title}
+                            </div>
+                            {liveTaskToast.subtitle && (
+                                <div className="text-xs text-white/75 mt-0.5 truncate">
+                                    {liveTaskToast.subtitle}
+                                </div>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={e => {
+                                e.stopPropagation();
+                                setLiveTaskToast(null);
+                            }}
+                            className="text-white/60 hover:text-white text-sm"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                )}
 
                 <main className="flex-1 overflow-y-auto p-8 relative">
                     {/* Guarded View: If unauthorized route was navigated to directly */}

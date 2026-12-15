@@ -1,6 +1,6 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, updateMatter, fetchDocuments, uploadDocument, updateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
+import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, fetchUsers, fetchCommunications, updateMatter, deleteMatter, fetchDocuments, uploadDocument, updateDocumentCategory, bulkUpdateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
 import { getSession } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
@@ -11,12 +11,21 @@ import { COURTS, DOCUMENT_CATEGORIES, NIGERIAN_STATES, normalizeDocumentCategory
 export default function MatterWorkspace() {
     const session = getSession();
     const isAdmin = session?.role === 'super_admin' || session?.role === 'exec_secretary';
+    const isSuperAdmin = session?.role === 'super_admin';
+    const navigate = useNavigate();
     const { id } = useParams();
     const [matter, setMatter] = useState<any>(null);
     const [allMatters, setAllMatters] = useState<any[]>([]);
     const [clientsList, setClientsList] = useState<any[]>([]);
+    const [staffUsers, setStaffUsers] = useState<any[]>([]);
+    const [updatesList, setUpdatesList] = useState<any[]>([]);
     const [isSendingUpdate, setIsSendingUpdate] = useState(false);
     const [isMovingClient, setIsMovingClient] = useState(false);
+    const [isDeletingCase, setIsDeletingCase] = useState(false);
+    const [deletingCaseLoading, setDeletingCaseLoading] = useState(false);
+    const [selectedWorkspaceDocIds, setSelectedWorkspaceDocIds] = useState<string[]>([]);
+    const [bulkWorkspaceCategory, setBulkWorkspaceCategory] = useState<DocumentCategory>("Court Processes");
+    const [bulkMovingDocs, setBulkMovingDocs] = useState(false);
     const [updateToast, setUpdateToast] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | documents
@@ -52,6 +61,8 @@ export default function MatterWorkspace() {
     const [docsList, setDocsList] = useState<any[]>([]);
     const [docAlterationRequests, setDocAlterationRequests] = useState<DocumentAlterationRequestItem[]>([]);
     const [docCategoryFilter, setDocCategoryFilter] = useState<'all' | DocumentCategory>('all');
+    const [docPage, setDocPage] = useState(1);
+    const [docPageSize, setDocPageSize] = useState(10);
     const [isUploading, setIsUploading] = useState(false);
     const [alterationTarget, setAlterationTarget] = useState<{ doc: any; initialAction: DocumentAlterationActionType } | null>(null);
     const [viewingDoc, setViewingDoc] = useState<any>(null); // Active document to view
@@ -63,7 +74,7 @@ export default function MatterWorkspace() {
     // Task State
     const [tasksList, setTasksList] = useState<any[]>([]);
     const [isCreatingTask, setIsCreatingTask] = useState(false);
-    const [newTask, setNewTask] = useState({ title: "", description: "", priority: "normal", dueDate: "" });
+    const [newTask, setNewTask] = useState({ title: "", description: "", priority: "normal", dueDate: "", assignedTo: "" });
     const [isEditingTask, setIsEditingTask] = useState<any>(null);
     const [editTaskData, setEditTaskData] = useState({ title: "", description: "", priority: "normal", status: "to_do", dueDate: "" });
 
@@ -96,20 +107,59 @@ export default function MatterWorkspace() {
         setDocAlterationRequests(matterReqs);
     };
 
+    const reloadMatterUpdatesAndEvents = async (targetMatter?: any) => {
+        const m = targetMatter || matter;
+        const [allComms, allEvents] = await Promise.all([
+            fetchCommunications().catch(() => []),
+            fetchEvents().catch(() => []),
+        ]);
+        const matterComms = (Array.isArray(allComms) ? allComms : [])
+            .filter((u: any) =>
+                u.matterId?.toString() === id ||
+                u.matterId?.toString() === m?._id?.toString() ||
+                (m?.matterNumber && u.matterId?.toString() === m.matterNumber),
+            )
+            .sort((a: any, b: any) => new Date(b.sentAt || b.createdAt || 0).getTime() - new Date(a.sentAt || a.createdAt || 0).getTime());
+        setUpdatesList(matterComms);
+
+        const matterEvents = (Array.isArray(allEvents) ? allEvents : []).filter(
+            (ev: any) => ev.matterId === id || ev.matterId === m?._id || ev.matterId === m?.matterNumber,
+        );
+        setEventsList(matterEvents);
+    };
+
     useEffect(() => {
         Promise.all([
             fetchMatters(),
             fetchClients().catch(() => []),
+            fetchUsers().catch(() => []),
+            fetchCommunications().catch(() => []),
             fetchDocuments(),
             fetchDocumentAlterationRequests('all').catch(() => []),
             fetchTasks(),
             fetchInvoices(),
             fetchEvents()
-        ]).then(([matters, allClients, allDocs, allReqs, allTasks, allInvoices, allEvents]) => {
+        ]).then(([matters, allClients, allUsers, allComms, allDocs, allReqs, allTasks, allInvoices, allEvents]) => {
             setAllMatters(Array.isArray(matters) ? matters : []);
             setClientsList(Array.isArray(allClients) ? allClients : []);
+            setStaffUsers(Array.isArray(allUsers) ? allUsers : []);
             const found = matters.find((m: any) => m._id === id || m.id === id);
             setMatter(found);
+
+            if (found?.assignedLawyerIds?.length > 0) {
+                const firstAssigned = found.assignedLawyerIds[0];
+                const firstId = typeof firstAssigned === 'object' ? (firstAssigned._id || firstAssigned.id || '') : String(firstAssigned);
+                if (firstId) setNewTask(prev => ({ ...prev, assignedTo: prev.assignedTo || firstId }));
+            }
+
+            const matterComms = (Array.isArray(allComms) ? allComms : [])
+                .filter((u: any) =>
+                    u.matterId?.toString() === id ||
+                    u.matterId?.toString() === found?._id?.toString() ||
+                    (found?.matterNumber && u.matterId?.toString() === found.matterNumber),
+                )
+                .sort((a: any, b: any) => new Date(b.sentAt || b.createdAt || 0).getTime() - new Date(a.sentAt || a.createdAt || 0).getTime());
+            setUpdatesList(matterComms);
 
             // Filter docs securely to just this matter
             const matterDocs = allDocs.filter((d: any) => d.matterId === id || d.matterId === found?._id || d.matterId === found?.matterNumber);
@@ -191,11 +241,46 @@ export default function MatterWorkspace() {
         }
     };
 
+    const handleBulkWorkspaceDocMove = async () => {
+        if (selectedWorkspaceDocIds.length === 0) return;
+        setBulkMovingDocs(true);
+        try {
+            const res = await bulkUpdateDocumentCategory(selectedWorkspaceDocIds, bulkWorkspaceCategory);
+            const movedSet = new Set(selectedWorkspaceDocIds);
+            setDocsList(prev =>
+                prev.map(item =>
+                    movedSet.has((item._id || item.id)?.toString())
+                        ? { ...item, category: bulkWorkspaceCategory }
+                        : item,
+                ),
+            );
+            setSelectedWorkspaceDocIds([]);
+            showDocNotice(res?.message || `Moved ${movedSet.size} documents to ${bulkWorkspaceCategory}.`);
+        } catch (err: any) {
+            alert(err.message || "Failed to move selected documents.");
+        } finally {
+            setBulkMovingDocs(false);
+        }
+    };
+
+    const handleDeleteCurrentCase = async () => {
+        if (!isSuperAdmin || !matter) return;
+        setDeletingCaseLoading(true);
+        try {
+            await deleteMatter((matter._id || id || "").toString());
+            navigate("/internal/matters");
+        } catch (err: any) {
+            alert(err.message || "Failed to delete case.");
+            setDeletingCaseLoading(false);
+        }
+    };
+
     const handleCreateTask = async (e: React.FormEvent) => {
         e.preventDefault();
         try {
             await createTask({
                 ...newTask,
+                assignedTo: newTask.assignedTo || undefined,
                 matterId: matter._id || id,
                 status: 'to_do'
             });
@@ -461,6 +546,16 @@ export default function MatterWorkspace() {
                         }} className="px-5 py-2 bg-[var(--accent)] text-[var(--primary)] font-semibold text-sm rounded shadow-sm hover:brightness-110 transition-colors">
                             Edit Matter
                         </button>
+                        {isSuperAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => setIsDeletingCase(true)}
+                                className="px-4 py-2 bg-rose-600/90 hover:bg-rose-700 text-white font-semibold text-sm rounded shadow-sm transition-colors flex items-center gap-1.5"
+                                title="Permanently delete this case (Super Admin only)"
+                            >
+                                <span>🗑️</span> Delete Case
+                            </button>
+                        )}
                     </div>
                 )}
                 <div className="absolute top-0 right-0 p-10 opacity-5 pointer-events-none">
@@ -501,20 +596,26 @@ export default function MatterWorkspace() {
 
             {/* Navigation Tabs */}
             <div className="flex space-x-1 bg-[var(--muted)]/50 p-1 rounded-lg overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                {['dashboard', 'documents', 'tasks', 'billing', 'calendar'].map((tab) => (
+                {['dashboard', 'updates', 'documents', 'tasks', 'billing', 'calendar'].map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
                         className={`px-4 py-2 rounded-md text-sm font-medium capitalize transition-all shrink-0 ${activeTab === tab ? "bg-[var(--card)] text-[var(--primary)] shadow-sm" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
                     >
-                        {tab} {tab === 'documents' && `(${docsList.length})`} {tab === 'tasks' && `(${tasksList.length})`} {tab === 'billing' && `(${invoicesList.length})`} {tab === 'calendar' && `(${eventsList.length})`}
+                        {tab} {tab === 'updates' && `(${updatesList.length})`} {tab === 'documents' && `(${docsList.length})`} {tab === 'tasks' && `(${tasksList.length})`} {tab === 'billing' && `(${invoicesList.length})`} {tab === 'calendar' && `(${eventsList.length})`}
                     </button>
                 ))}
             </div>
 
             {/* Dash View */}
             {activeTab === 'dashboard' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pt-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-4">
+                    <button onClick={() => setActiveTab('updates')} className="text-left p-6 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm hover:shadow-md hover:border-[var(--primary)] transition-all group">
+                        <div className="text-3xl mb-4 group-hover:scale-110 transition-transform origin-left">📨</div>
+                        <h3 className="font-semibold text-lg text-[var(--foreground)]">Matter Updates ({updatesList.length})</h3>
+                        <p className="text-sm text-[var(--muted-foreground)] mt-1 line-clamp-2">View official client updates, action next steps, and scheduled follow-ups for this matter.</p>
+                    </button>
+
                     <button onClick={() => setActiveTab('documents')} className="text-left p-6 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm hover:shadow-md hover:border-[var(--primary)] transition-all group">
                         <div className="text-3xl mb-4 group-hover:scale-110 transition-transform origin-left">📄</div>
                         <h3 className="font-semibold text-lg text-[var(--foreground)]">Case Documents ({docsList.length})</h3>
@@ -534,7 +635,7 @@ export default function MatterWorkspace() {
                     </button>
 
                     {/* Opposing Party & Opposing Counsel Panel */}
-                    <div className="md:col-span-2 lg:col-span-3 p-6 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm">
+                    <div className="md:col-span-2 lg:col-span-4 p-6 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
                             <div>
                                 <h3 className="font-serif text-lg font-semibold text-[var(--foreground)] flex items-center gap-2">
@@ -581,6 +682,109 @@ export default function MatterWorkspace() {
                             </div>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* Updates View */}
+            {activeTab === 'updates' && (
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 border-b border-[var(--border)] gap-4">
+                        <div>
+                            <h2 className="font-serif text-xl font-semibold text-[var(--foreground)]">Matter Updates &amp; Follow-Ups</h2>
+                            <p className="text-sm text-[var(--muted-foreground)] mt-1">
+                                Official updates, action next steps, and calendar follow-ups sent to the client for this matter.
+                            </p>
+                        </div>
+                        {isAdmin && (
+                            <button
+                                type="button"
+                                onClick={() => setIsSendingUpdate(true)}
+                                className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all flex items-center gap-2 shrink-0"
+                            >
+                                <span>📨</span> Send Update
+                            </button>
+                        )}
+                    </div>
+
+                    {updatesList.length === 0 ? (
+                        <div className="p-12 text-center text-[var(--muted-foreground)] space-y-3">
+                            <div className="text-3xl opacity-50">📨</div>
+                            <div className="text-sm">No updates have been sent for this matter yet.</div>
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSendingUpdate(true)}
+                                    className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-semibold rounded shadow-sm hover:brightness-110"
+                                >
+                                    Send First Update
+                                </button>
+                            )}
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-[var(--border)]">
+                            {updatesList.map((u: any) => (
+                                <div key={u._id || u.id} className="p-6 space-y-3 hover:bg-[var(--muted)]/20 transition-colors">
+                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                        <div>
+                                            <h3 className="font-semibold text-base text-[var(--foreground)]">
+                                                {u.subject || "Official Matter Update"}
+                                            </h3>
+                                            <div className="text-xs text-[var(--muted-foreground)] mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                <span>From: <strong className="text-[var(--foreground)]">{u.senderName || u.from || "Administration"}</strong></span>
+                                                {u.recipientName || u.to ? (
+                                                    <span>To: <strong className="text-[var(--foreground)]">{u.recipientName || u.to}</strong></span>
+                                                ) : null}
+                                                <span className="font-mono">{new Date(u.sentAt || u.createdAt).toLocaleString()}</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium">
+                                                💬 Portal
+                                            </span>
+                                            {u.emailStatus === 'sent' && (
+                                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-medium">
+                                                    📧 Emailed
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-md p-4">
+                                        {u.body || u.message}
+                                    </div>
+
+                                    {(u.nextStep || u.followUpDate) && (
+                                        <div className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-[var(--accent)] space-y-2">
+                                            <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-amber-700 dark:text-amber-300">
+                                                🎯 Action / Next Step &amp; Follow-Up
+                                            </div>
+                                            {u.nextStep && (
+                                                <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap">
+                                                    <strong>Next Step:</strong> {u.nextStep}
+                                                </div>
+                                            )}
+                                            {u.followUpDate && (
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-500/20 text-xs">
+                                                    <span className="font-semibold text-[var(--foreground)]">
+                                                        📅 Follow-Up: {new Date(u.followUpDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                        {u.followUpTime ? ` at ${u.followUpTime}` : ""}
+                                                        {u.followUpLocation ? ` • 📍 ${u.followUpLocation}` : ""}
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setActiveTab('calendar')}
+                                                        className="text-[var(--primary)] dark:text-[var(--accent)] font-semibold hover:underline"
+                                                    >
+                                                        View in Matter Calendar →
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -641,6 +845,47 @@ export default function MatterWorkspace() {
                         </select>
                     </div>
 
+                    {/* Bulk Move Category Bar in Workspace (Administrators) */}
+                    {isAdmin && selectedWorkspaceDocIds.length > 0 && (
+                        <div className="mx-6 mt-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2.5">
+                            <span className="text-xs font-medium text-[var(--foreground)]">
+                                <strong>{selectedWorkspaceDocIds.length}</strong>{" "}
+                                {selectedWorkspaceDocIds.length === 1 ? "document" : "documents"} selected — move to category:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                    value={bulkWorkspaceCategory}
+                                    onChange={e => setBulkWorkspaceCategory(e.target.value as DocumentCategory)}
+                                    className="bg-[var(--card)] border border-[var(--border)] rounded px-2.5 py-1 text-xs font-medium text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                                >
+                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                        const meta = getDocumentCategoryMeta(cat);
+                                        return (
+                                            <option key={cat} value={cat}>
+                                                {meta.icon} {cat}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                <button
+                                    type="button"
+                                    disabled={bulkMovingDocs}
+                                    onClick={handleBulkWorkspaceDocMove}
+                                    className="px-3 py-1 bg-[var(--primary)] text-white text-xs font-semibold rounded hover:brightness-110 disabled:opacity-50"
+                                >
+                                    {bulkMovingDocs ? "Moving..." : `📂 Move to ${bulkWorkspaceCategory}`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedWorkspaceDocIds([])}
+                                    className="px-2 py-1 border border-[var(--border)] text-xs rounded hover:bg-[var(--muted)] text-[var(--muted-foreground)]"
+                                >
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-6 text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/50 p-4 border-b border-[var(--border)]">
                         <div className="col-span-2">File Name</div>
                         <div>Category</div>
@@ -649,88 +894,181 @@ export default function MatterWorkspace() {
                         <div className="text-right">Access</div>
                     </div>
 
-                    {docsList.length === 0 ? (
-                        <div className="p-12 text-center text-[var(--muted-foreground)]">
-                            No documents found in this workspace vault.
-                        </div>
-                    ) : docsList
-                        .filter((d: any) => docCategoryFilter === 'all' || normalizeDocumentCategory(d.category) === docCategoryFilter)
-                        .length === 0 ? (
-                        <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
-                            No documents matching the selected category ({docCategoryFilter}).
-                        </div>
-                    ) : (
-                        docsList
+                    {(() => {
+                        const getDocTs = (d: any): number => {
+                            const raw = d?.createdAt || d?.filingdate || d?.filing_date || d?.filingDate || d?.updatedAt;
+                            if (raw) {
+                                const ts = new Date(raw).getTime();
+                                if (!Number.isNaN(ts)) return ts;
+                            }
+                            const idStr = (d?._id || d?.id || "").toString();
+                            if (/^[a-fA-F0-9]{24}$/.test(idStr)) {
+                                return parseInt(idStr.slice(0, 8), 16) * 1000;
+                            }
+                            return 0;
+                        };
+                        const filteredWorkspaceDocs = docsList
                             .filter((d: any) => docCategoryFilter === 'all' || normalizeDocumentCategory(d.category) === docCategoryFilter)
-                            .map((d: any) => {
-                                const catMeta = getDocumentCategoryMeta(d.category);
-                                const pendingCountForDoc = docAlterationRequests.filter(
-                                    r => r.status === 'pending' && r.documentId?.toString() === (d._id || d.id)?.toString()
-                                ).length;
-                                return (
-                                    <div key={d._id || d.id} className="grid grid-cols-6 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
-                                        <div className="col-span-2 font-medium text-[var(--foreground)] flex items-center gap-3 min-w-0">
-                                            <span className="text-xl shrink-0">{catMeta.icon}</span>
-                                            <div className="min-w-0">
-                                                <div className="truncate">{d.name}</div>
-                                                {pendingCountForDoc > 0 && (
-                                                    <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                                                        ⏳ {pendingCountForDoc} Pending Approval
+                            .sort((a: any, b: any) => getDocTs(b) - getDocTs(a));
+
+                        if (docsList.length === 0) {
+                            return (
+                                <div className="p-12 text-center text-[var(--muted-foreground)]">
+                                    No documents found in this workspace vault.
+                                </div>
+                            );
+                        }
+                        if (filteredWorkspaceDocs.length === 0) {
+                            return (
+                                <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
+                                    No documents matching the selected category ({docCategoryFilter}).
+                                </div>
+                            );
+                        }
+
+                        const wsTotalPages = Math.max(1, Math.ceil(filteredWorkspaceDocs.length / docPageSize));
+                        const wsSafePage = Math.min(docPage, wsTotalPages);
+                        const wsStart = (wsSafePage - 1) * docPageSize;
+                        const wsPageDocs = filteredWorkspaceDocs.slice(wsStart, wsStart + docPageSize);
+
+                        return (
+                            <>
+                                {wsPageDocs.map((d: any) => {
+                                    const catMeta = getDocumentCategoryMeta(d.category);
+                                    const pendingCountForDoc = docAlterationRequests.filter(
+                                        r => r.status === 'pending' && r.documentId?.toString() === (d._id || d.id)?.toString()
+                                    ).length;
+                                    return (
+                                        <div key={d._id || d.id} className="grid grid-cols-6 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
+                                            <div className="col-span-2 font-medium text-[var(--foreground)] flex items-center gap-3 min-w-0">
+                                                {isAdmin && (
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label={`Select ${d.name}`}
+                                                        checked={selectedWorkspaceDocIds.includes((d._id || d.id)?.toString())}
+                                                        onChange={() => {
+                                                            const docIdStr = (d._id || d.id)?.toString();
+                                                            setSelectedWorkspaceDocIds(prev =>
+                                                                prev.includes(docIdStr)
+                                                                    ? prev.filter(x => x !== docIdStr)
+                                                                    : [...prev, docIdStr],
+                                                            );
+                                                        }}
+                                                        className="accent-[var(--primary)] cursor-pointer shrink-0"
+                                                    />
+                                                )}
+                                                <span className="text-xl shrink-0">{catMeta.icon}</span>
+                                                <div className="min-w-0">
+                                                    <div className="truncate">{d.name}</div>
+                                                    {pendingCountForDoc > 0 && (
+                                                        <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                                            ⏳ {pendingCountForDoc} Pending Approval
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {isAdmin ? (
+                                                    <select
+                                                        aria-label={`Change category for ${d.name}`}
+                                                        value={catMeta.label}
+                                                        disabled={updatingCategoryDocId === (d._id || d.id)?.toString()}
+                                                        onChange={e =>
+                                                            handleWorkspaceCategoryChange(
+                                                                d,
+                                                                e.target.value as DocumentCategory,
+                                                            )
+                                                        }
+                                                        className={`text-xs px-2 py-1 rounded font-semibold font-mono border outline-none cursor-pointer max-w-full disabled:opacity-60 ${catMeta.badgeClass}`}
+                                                        title="Click to re-categorize this document"
+                                                    >
+                                                        {DOCUMENT_CATEGORIES.map(cat => {
+                                                            const meta = getDocumentCategoryMeta(cat);
+                                                            return (
+                                                                <option
+                                                                    key={cat}
+                                                                    value={cat}
+                                                                    className="bg-[var(--card)] text-[var(--foreground)]"
+                                                                >
+                                                                    {meta.icon} {cat}
+                                                                </option>
+                                                            );
+                                                        })}
+                                                    </select>
+                                                ) : (
+                                                    <span className={`text-xs px-2.5 py-1 rounded font-semibold font-mono inline-flex items-center gap-1 border ${catMeta.badgeClass}`}>
+                                                        {catMeta.icon} {catMeta.label}
                                                     </span>
                                                 )}
                                             </div>
+                                            <div className="font-mono text-xs text-[var(--muted-foreground)]">{d.documentNumber}</div>
+                                            <div className="text-xs text-[var(--muted-foreground)]">{new Date(d.filingdate || d.createdAt).toLocaleDateString()}</div>
+                                            <div className="text-right space-x-2 text-xs flex justify-end items-center flex-wrap gap-y-1">
+                                                <button onClick={() => setViewingDoc(d)} className="text-[var(--primary)] font-medium hover:underline">
+                                                    View
+                                                </button>
+                                                <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'edit' })} className="text-[var(--muted-foreground)] font-medium hover:text-[var(--foreground)] hover:underline">
+                                                    Request Edit
+                                                </button>
+                                                <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'delete' })} className="text-red-500 font-medium hover:underline">
+                                                    Request Delete
+                                                </button>
+                                            </div>
                                         </div>
-                                        <div>
-                                            {isAdmin ? (
-                                                <select
-                                                    aria-label={`Change category for ${d.name}`}
-                                                    value={catMeta.label}
-                                                    disabled={updatingCategoryDocId === (d._id || d.id)?.toString()}
-                                                    onChange={e =>
-                                                        handleWorkspaceCategoryChange(
-                                                            d,
-                                                            e.target.value as DocumentCategory,
-                                                        )
-                                                    }
-                                                    className={`text-xs px-2 py-1 rounded font-semibold font-mono border outline-none cursor-pointer max-w-full disabled:opacity-60 ${catMeta.badgeClass}`}
-                                                    title="Click to re-categorize this document"
-                                                >
-                                                    {DOCUMENT_CATEGORIES.map(cat => {
-                                                        const meta = getDocumentCategoryMeta(cat);
-                                                        return (
-                                                            <option
-                                                                key={cat}
-                                                                value={cat}
-                                                                className="bg-[var(--card)] text-[var(--foreground)]"
-                                                            >
-                                                                {meta.icon} {cat}
-                                                            </option>
-                                                        );
-                                                    })}
-                                                </select>
-                                            ) : (
-                                                <span className={`text-xs px-2.5 py-1 rounded font-semibold font-mono inline-flex items-center gap-1 border ${catMeta.badgeClass}`}>
-                                                    {catMeta.icon} {catMeta.label}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="font-mono text-xs text-[var(--muted-foreground)]">{d.documentNumber}</div>
-                                        <div className="text-xs text-[var(--muted-foreground)]">{new Date(d.filingdate || d.createdAt).toLocaleDateString()}</div>
-                                        <div className="text-right space-x-2 text-xs flex justify-end items-center flex-wrap gap-y-1">
-                                            <button onClick={() => setViewingDoc(d)} className="text-[var(--primary)] font-medium hover:underline">
-                                                View
-                                            </button>
-                                            <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'edit' })} className="text-[var(--muted-foreground)] font-medium hover:text-[var(--foreground)] hover:underline">
-                                                Request Edit
-                                            </button>
-                                            <button onClick={() => setAlterationTarget({ doc: d, initialAction: 'delete' })} className="text-red-500 font-medium hover:underline">
-                                                Request Delete
-                                            </button>
-                                        </div>
+                                    );
+                                })}
+
+                                {/* Workspace Documents Pagination Footer */}
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-3.5 border-t border-[var(--border)] bg-[var(--muted)]/20 text-xs">
+                                    <div className="flex flex-wrap items-center gap-3 text-[var(--muted-foreground)]">
+                                        <span>
+                                            Showing{" "}
+                                            <strong className="text-[var(--foreground)]">
+                                                {wsStart + 1}–{Math.min(wsStart + docPageSize, filteredWorkspaceDocs.length)}
+                                            </strong>{" "}
+                                            of <strong className="text-[var(--foreground)]">{filteredWorkspaceDocs.length}</strong> (Newest first)
+                                        </span>
+                                        <label className="inline-flex items-center gap-1.5">
+                                            <span>Per page:</span>
+                                            <select
+                                                value={docPageSize}
+                                                onChange={e => {
+                                                    setDocPageSize(Number(e.target.value));
+                                                    setDocPage(1);
+                                                }}
+                                                className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--foreground)] outline-none"
+                                            >
+                                                <option value={10}>10</option>
+                                                <option value={20}>20</option>
+                                                <option value={50}>50</option>
+                                            </select>
+                                        </label>
                                     </div>
-                                );
-                            })
-                    )}
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        <button
+                                            type="button"
+                                            disabled={wsSafePage <= 1}
+                                            onClick={() => setDocPage(p => Math.max(1, p - 1))}
+                                            className="px-3 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-40"
+                                        >
+                                            ← Prev
+                                        </button>
+                                        <span className="px-2 font-mono text-[var(--muted-foreground)]">
+                                            Page {wsSafePage} / {wsTotalPages}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            disabled={wsSafePage >= wsTotalPages}
+                                            onClick={() => setDocPage(p => Math.min(wsTotalPages, p + 1))}
+                                            className="px-3 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-40"
+                                        >
+                                            Next →
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        );
+                    })()}
 
                     {docNotice && (
                         <div className="mx-6 my-4 p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
@@ -1378,7 +1716,7 @@ export default function MatterWorkspace() {
                                     <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Description Details</label>
                                     <textarea rows={3} value={newTask.description} onChange={e => setNewTask({ ...newTask, description: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)] resize-none" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Priority Level</label>
                                         <select value={newTask.priority} onChange={e => setNewTask({ ...newTask, priority: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
@@ -1392,6 +1730,21 @@ export default function MatterWorkspace() {
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Due Date</label>
                                         <input type="date" required value={newTask.dueDate} onChange={e => setNewTask({ ...newTask, dueDate: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]" />
                                     </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Assign to Counsel (Receives Notification)</label>
+                                    <select
+                                        value={newTask.assignedTo}
+                                        onChange={e => setNewTask({ ...newTask, assignedTo: e.target.value })}
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    >
+                                        <option value="">-- Unassigned --</option>
+                                        {staffUsers.map((u: any) => (
+                                            <option key={u._id || u.id} value={u._id || u.id}>
+                                                {`${u.firstName || ""} ${u.lastName || ""}`.trim() || u.email} ({(u.role || "staff").replace("_", " ")})
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div className="flex justify-end gap-3 pt-4">
                                     <button type="button" onClick={() => setIsCreatingTask(false)} className="px-4 py-2 border border-[var(--border)] text-[var(--foreground)] text-sm rounded hover:bg-[var(--muted)]">Cancel</button>
@@ -1568,6 +1921,56 @@ export default function MatterWorkspace() {
                     </div>
                 )
             }
+            {/* Super Admin Case Delete Confirmation Modal */}
+            {isSuperAdmin && isDeletingCase && (
+                <div
+                    className="fixed inset-0 bg-black/60 z-[210] flex items-center justify-center p-4 backdrop-blur-sm"
+                    onClick={() => !deletingCaseLoading && setIsDeletingCase(false)}
+                >
+                    <div
+                        className="bg-[var(--card)] w-full max-w-md rounded-xl shadow-2xl p-6 border border-rose-500/40 animate-fade-in"
+                        onClick={e => e.stopPropagation()}
+                    >
+                        <div className="flex items-center gap-3 mb-3">
+                            <span className="w-10 h-10 rounded-full bg-rose-500/15 text-rose-600 flex items-center justify-center text-xl shrink-0">
+                                🗑️
+                            </span>
+                            <div>
+                                <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">
+                                    Permanently Delete Case?
+                                </h2>
+                                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
+                                    Super Administrator Action — Irreversible
+                                </p>
+                            </div>
+                        </div>
+                        <p className="text-xs text-[var(--muted-foreground)] leading-relaxed mb-4">
+                            Are you sure you want to permanently delete{" "}
+                            <strong className="text-[var(--foreground)]">{matter.title}</strong>{" "}
+                            ({matter.matterNumber || matter.caseNumber})? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+                            <button
+                                type="button"
+                                disabled={deletingCaseLoading}
+                                onClick={() => setIsDeletingCase(false)}
+                                className="px-4 py-2 border border-[var(--border)] text-xs font-medium rounded hover:bg-[var(--muted)] text-[var(--foreground)]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deletingCaseLoading}
+                                onClick={handleDeleteCurrentCase}
+                                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded shadow-sm disabled:opacity-50"
+                            >
+                                {deletingCaseLoading ? "Deleting..." : "Yes, Delete Case"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Move Matter to Another Client Modal */}
             {isMovingClient && (
                 <MoveMatterClientModal
@@ -1612,9 +2015,10 @@ export default function MatterWorkspace() {
                     initialMatters={allMatters}
                     initialMatterId={(matter?._id || id || "").toString()}
                     onClose={() => setIsSendingUpdate(false)}
-                    onSent={(res) => {
+                    onSent={async (res) => {
                         setUpdateToast(res.message);
                         setTimeout(() => setUpdateToast(null), 6000);
+                        await reloadMatterUpdatesAndEvents();
                     }}
                 />
             )}

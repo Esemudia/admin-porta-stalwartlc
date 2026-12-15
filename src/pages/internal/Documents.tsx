@@ -5,6 +5,7 @@ import {
     fetchMatters,
     uploadDocument,
     updateDocumentCategory,
+    bulkUpdateDocumentCategory,
     fetchDocumentAlterationRequests,
     approveDocumentAlteration,
     rejectDocumentAlteration,
@@ -40,6 +41,11 @@ export default function Documents() {
     const [loading, setLoading] = useState(true);
     const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
     const [updatingCategoryDocId, setUpdatingCategoryDocId] = useState<string | null>(null);
+    const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+    const [bulkTargetCategory, setBulkTargetCategory] = useState<DocumentCategory>("Court Processes");
+    const [bulkMoving, setBulkMoving] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(10);
 
     const [newDoc, setNewDoc] = useState({ name: "", caseId: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -81,6 +87,34 @@ export default function Documents() {
             showToast(err.message || "Failed to update document category.", "error");
         } finally {
             setUpdatingCategoryDocId(null);
+        }
+    };
+
+    const toggleDocSelection = (docId: string) => {
+        setSelectedDocIds(prev =>
+            prev.includes(docId) ? prev.filter(id => id !== docId) : [...prev, docId],
+        );
+    };
+
+    const handleBulkMoveCategory = async () => {
+        if (selectedDocIds.length === 0) return;
+        setBulkMoving(true);
+        try {
+            const res = await bulkUpdateDocumentCategory(selectedDocIds, bulkTargetCategory);
+            const movedSet = new Set(selectedDocIds);
+            setDocsList(prev =>
+                prev.map(item =>
+                    movedSet.has((item._id || item.id)?.toString())
+                        ? { ...item, category: bulkTargetCategory }
+                        : item,
+                ),
+            );
+            setSelectedDocIds([]);
+            showToast(res?.message || `Moved ${movedSet.size} documents to ${bulkTargetCategory}.`);
+        } catch (err: any) {
+            showToast(err.message || "Failed to move selected documents.", "error");
+        } finally {
+            setBulkMoving(false);
         }
     };
 
@@ -314,27 +348,51 @@ export default function Documents() {
         pendingByDocId.set(key, existing);
     }
 
-    const filteredDocs = docsList.filter((d: any) => {
-        const normalized = getNormalizedCategory(d.category);
-        if (categoryFilter !== "all" && normalized !== categoryFilter) {
-            return false;
+    const getDocSortTimestamp = (d: any): number => {
+        const raw = d?.createdAt || d?.filingdate || d?.filing_date || d?.filingDate || d?.updatedAt;
+        if (raw) {
+            const ts = new Date(raw).getTime();
+            if (!Number.isNaN(ts)) return ts;
         }
-        const term = searchTerm.trim().toLowerCase();
-        if (!term) return true;
-        const matterDisplay = getMatterDisplayName(d.matterId).toLowerCase();
-        const rawFilingDate = getRawFilingDate(d).toString().toLowerCase();
-        const formattedFilingDate = formatFilingDate(getRawFilingDate(d)).toLowerCase();
-        return (
-            (d.name || "").toLowerCase().includes(term) ||
-            (d.matterId || "").toString().toLowerCase().includes(term) ||
-            matterDisplay.includes(term) ||
-            (d.category || "").toLowerCase().includes(term) ||
-            normalized.toLowerCase().includes(term) ||
-            (d.documentNumber || "").toLowerCase().includes(term) ||
-            rawFilingDate.includes(term) ||
-            formattedFilingDate.includes(term)
-        );
-    });
+        const idStr = (d?._id || d?.id || "").toString();
+        if (/^[a-fA-F0-9]{24}$/.test(idStr)) {
+            return parseInt(idStr.slice(0, 8), 16) * 1000;
+        }
+        return 0;
+    };
+
+    const filteredDocs = docsList
+        .filter((d: any) => {
+            const normalized = getNormalizedCategory(d.category);
+            if (categoryFilter !== "all" && normalized !== categoryFilter) {
+                return false;
+            }
+            const term = searchTerm.trim().toLowerCase();
+            if (!term) return true;
+            const matterDisplay = getMatterDisplayName(d.matterId).toLowerCase();
+            const rawFilingDate = getRawFilingDate(d).toString().toLowerCase();
+            const formattedFilingDate = formatFilingDate(getRawFilingDate(d)).toLowerCase();
+            return (
+                (d.name || "").toLowerCase().includes(term) ||
+                (d.matterId || "").toString().toLowerCase().includes(term) ||
+                matterDisplay.includes(term) ||
+                (d.category || "").toLowerCase().includes(term) ||
+                normalized.toLowerCase().includes(term) ||
+                (d.documentNumber || "").toLowerCase().includes(term) ||
+                rawFilingDate.includes(term) ||
+                formattedFilingDate.includes(term)
+            );
+        })
+        .sort((a: any, b: any) => getDocSortTimestamp(b) - getDocSortTimestamp(a));
+
+    const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
+    const safePage = Math.min(currentPage, totalPages);
+    const startIndex = (safePage - 1) * pageSize;
+    const paginatedDocs = filteredDocs.slice(startIndex, startIndex + pageSize);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchTerm, categoryFilter, pageSize]);
 
     const filteredRequests = alterationRequests.filter(r => {
         if (requestFilter === "all") return true;
@@ -685,6 +743,51 @@ export default function Documents() {
                         </div>
                     </div>
 
+                    {/* Bulk Move Category Bar (Administrators) */}
+                    {isAdmin && selectedDocIds.length > 0 && (
+                        <div className="mb-4 p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/35 flex flex-wrap items-center justify-between gap-3">
+                            <div className="text-xs font-medium text-[var(--foreground)] flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-full bg-[var(--primary)] text-white font-mono text-[11px] font-bold">
+                                    {selectedDocIds.length}
+                                </span>
+                                <span>
+                                    {selectedDocIds.length === 1 ? "document" : "documents"} selected — move to proper category:
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                    value={bulkTargetCategory}
+                                    onChange={e => setBulkTargetCategory(e.target.value as DocumentCategory)}
+                                    className="bg-[var(--card)] border border-[var(--border)] rounded px-3 py-1.5 text-xs font-medium text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                                >
+                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                        const meta = getDocumentCategoryMeta(cat);
+                                        return (
+                                            <option key={cat} value={cat}>
+                                                {meta.icon} {cat}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                <button
+                                    type="button"
+                                    disabled={bulkMoving}
+                                    onClick={handleBulkMoveCategory}
+                                    className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs font-semibold rounded shadow-sm hover:brightness-110 disabled:opacity-50"
+                                >
+                                    {bulkMoving ? "Moving..." : `📂 Move to ${bulkTargetCategory}`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedDocIds([])}
+                                    className="px-2.5 py-1.5 border border-[var(--border)] text-xs rounded hover:bg-[var(--muted)] text-[var(--muted-foreground)]"
+                                >
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Documents Table */}
                     <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
                         {loading ? (
@@ -702,6 +805,30 @@ export default function Documents() {
                                 <table className="w-full text-left text-sm border-collapse">
                                     <thead>
                                         <tr className="border-b border-[var(--border)] bg-[var(--muted)]/50 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+                                            {isAdmin && (
+                                                <th className="py-3.5 pl-4 pr-1 w-8">
+                                                    <input
+                                                        type="checkbox"
+                                                        aria-label="Select all documents on this page"
+                                                        checked={
+                                                            paginatedDocs.length > 0 &&
+                                                            paginatedDocs.every((d: any) =>
+                                                                selectedDocIds.includes((d._id || d.id)?.toString()),
+                                                            )
+                                                        }
+                                                        onChange={e => {
+                                                            const pageIds = paginatedDocs.map((d: any) => (d._id || d.id)?.toString());
+                                                            if (e.target.checked) {
+                                                                setSelectedDocIds(prev => Array.from(new Set([...prev, ...pageIds])));
+                                                            } else {
+                                                                const removeSet = new Set(pageIds);
+                                                                setSelectedDocIds(prev => prev.filter(id => !removeSet.has(id)));
+                                                            }
+                                                        }}
+                                                        className="accent-[var(--primary)] cursor-pointer"
+                                                    />
+                                                </th>
+                                            )}
                                             <th className="py-3.5 px-4">File Name</th>
                                             <th className="py-3.5 px-4">Matter Reference</th>
                                             <th className="py-3.5 px-4">Category</th>
@@ -713,25 +840,39 @@ export default function Documents() {
                                         {filteredDocs.length === 0 ? (
                                             <tr>
                                                 <td
-                                                    colSpan={5}
+                                                    colSpan={isAdmin ? 6 : 5}
                                                     className="p-10 text-center text-sm text-[var(--muted-foreground)]"
                                                 >
                                                     No documents match your current search or category filter.
                                                 </td>
                                             </tr>
                                         ) : (
-                                            filteredDocs.map((d: any) => {
+                                            paginatedDocs.map((d: any) => {
+                                                const docIdStr = (d._id || d.id)?.toString();
                                                 const catMeta = getDocumentCategoryMeta(d.category);
                                                 const matterDisplay = getMatterDisplayName(d.matterId);
                                                 const rawFilingDate = getRawFilingDate(d);
                                                 const formattedDate = formatFilingDate(rawFilingDate);
-                                                const docPendingReqs = pendingByDocId.get((d._id || d.id)?.toString()) || [];
+                                                const docPendingReqs = pendingByDocId.get(docIdStr) || [];
 
                                                 return (
                                                     <tr
-                                                        key={d._id || d.id}
-                                                        className="hover:bg-[var(--muted)]/30 transition-colors group"
+                                                        key={docIdStr}
+                                                        className={`hover:bg-[var(--muted)]/30 transition-colors group ${
+                                                            selectedDocIds.includes(docIdStr) ? "bg-amber-500/5" : ""
+                                                        }`}
                                                     >
+                                                        {isAdmin && (
+                                                            <td className="py-3.5 pl-4 pr-1 w-8">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    aria-label={`Select ${d.name}`}
+                                                                    checked={selectedDocIds.includes(docIdStr)}
+                                                                    onChange={() => toggleDocSelection(docIdStr)}
+                                                                    className="accent-[var(--primary)] cursor-pointer"
+                                                                />
+                                                            </td>
+                                                        )}
                                                         <td className="py-3.5 px-4 max-w-[300px]">
                                                             <div className="flex items-center gap-3 min-w-0">
                                                                 <span
@@ -877,6 +1018,82 @@ export default function Documents() {
                                         )}
                                     </tbody>
                                 </table>
+                            </div>
+                        )}
+
+                        {/* Pagination Footer */}
+                        {!loading && filteredDocs.length > 0 && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 border-t border-[var(--border)] bg-[var(--muted)]/25 text-xs">
+                                <div className="flex flex-wrap items-center gap-3 text-[var(--muted-foreground)]">
+                                    <span>
+                                        Showing{" "}
+                                        <strong className="text-[var(--foreground)]">
+                                            {startIndex + 1}–{Math.min(startIndex + pageSize, filteredDocs.length)}
+                                        </strong>{" "}
+                                        of <strong className="text-[var(--foreground)]">{filteredDocs.length}</strong>{" "}
+                                        {filteredDocs.length === 1 ? "document" : "documents"} (Newest first)
+                                    </span>
+                                    <label className="inline-flex items-center gap-1.5">
+                                        <span>Per page:</span>
+                                        <select
+                                            value={pageSize}
+                                            onChange={e => setPageSize(Number(e.target.value))}
+                                            className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
+                                        >
+                                            <option value={10}>10</option>
+                                            <option value={20}>20</option>
+                                            <option value={50}>50</option>
+                                        </select>
+                                    </label>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                        type="button"
+                                        disabled={safePage <= 1}
+                                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                                        className="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                        ← Prev
+                                    </button>
+
+                                    {Array.from({ length: totalPages }, (_, i) => i + 1)
+                                        .filter(p => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                                        .reduce<Array<number | "ellipsis">>((acc, p, idx, arr) => {
+                                            if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+                                            acc.push(p);
+                                            return acc;
+                                        }, [])
+                                        .map((item, idx) =>
+                                            item === "ellipsis" ? (
+                                                <span key={`el-${idx}`} className="px-1.5 text-[var(--muted-foreground)]">
+                                                    …
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    key={item}
+                                                    type="button"
+                                                    onClick={() => setCurrentPage(item)}
+                                                    className={`min-w-[30px] px-2.5 py-1.5 rounded border text-xs font-medium transition-colors ${
+                                                        item === safePage
+                                                            ? "bg-[var(--primary)] text-white border-[var(--primary)] shadow-sm"
+                                                            : "bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+                                                    }`}
+                                                >
+                                                    {item}
+                                                </button>
+                                            ),
+                                        )}
+
+                                    <button
+                                        type="button"
+                                        disabled={safePage >= totalPages}
+                                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                                        className="px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                    >
+                                        Next →
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>
