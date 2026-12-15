@@ -10,6 +10,7 @@ interface SendClientUpdateModalProps {
     clients: any[];
     initialClient?: any | null;
     initialMatters?: any[];
+    initialMatterId?: string;
     onClose: () => void;
     onSent?: (res: ClientUpdateResponse) => void;
 }
@@ -44,6 +45,7 @@ export default function SendClientUpdateModal({
     clients,
     initialClient = null,
     initialMatters,
+    initialMatterId = "",
     onClose,
     onSent,
 }: SendClientUpdateModalProps) {
@@ -58,11 +60,16 @@ export default function SendClientUpdateModal({
     const [selectedIds, setSelectedIds] = useState<string[]>(
         initialClient ? [initialClient._id || initialClient.id] : [],
     );
-    const [matterId, setMatterId] = useState<string>("");
+    const [matterId, setMatterId] = useState<string>(initialMatterId || "");
     const [matters, setMatters] = useState<any[]>(initialMatters || []);
 
     const [subject, setSubject] = useState("");
     const [body, setBody] = useState("");
+    const [nextStep, setNextStep] = useState("");
+    const [followUpDate, setFollowUpDate] = useState("");
+    const [followUpTime, setFollowUpTime] = useState("10:00");
+    const [followUpLocation, setFollowUpLocation] = useState("");
+    const [scheduleCalendarFollowUp, setScheduleCalendarFollowUp] = useState(true);
     const [sendMessage, setSendMessage] = useState(true);
     const [sendEmail, setSendEmail] = useState(true);
     const [includeRepresentative, setIncludeRepresentative] = useState(true);
@@ -154,6 +161,11 @@ export default function SendClientUpdateModal({
                 matterId: matterId || undefined,
                 subject: subject.trim(),
                 body: body.trim(),
+                nextStep: nextStep.trim() || undefined,
+                followUpDate: followUpDate || undefined,
+                followUpTime: followUpDate ? followUpTime || "10:00" : undefined,
+                followUpLocation: followUpLocation.trim() || undefined,
+                scheduleCalendarFollowUp: Boolean(followUpDate && scheduleCalendarFollowUp),
                 sendMessage,
                 sendEmail,
                 includeRepresentative,
@@ -205,6 +217,11 @@ export default function SendClientUpdateModal({
                             <span className="text-lg">✓</span>
                             <div>
                                 <div>{result.message}</div>
+                                {result.calendarEventsCreated && result.calendarEventsCreated > 0 && (
+                                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-1.5">
+                                        📅 {result.calendarEventsCreated} follow-up calendar {result.calendarEventsCreated === 1 ? "event" : "events"} added to the Firm &amp; Client Calendar.
+                                    </p>
+                                )}
                                 {result.emailConfigHint && (
                                     <p className="text-xs text-amber-600 dark:text-amber-400 mt-1.5">
                                         ℹ️ {result.emailConfigHint}
@@ -440,6 +457,81 @@ export default function SendClientUpdateModal({
                                 placeholder="Write the update to send to the client via in-app message and email..."
                                 className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)] resize-y"
                             />
+                        </div>
+
+                        {/* Action / Next Step & Follow-Up Calendar */}
+                        <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-xs font-mono uppercase tracking-wider font-semibold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                                    <span>🎯</span> Action / Next Step &amp; Follow-Up Calendar
+                                </span>
+                                <span className="text-[10px] font-mono text-[var(--muted-foreground)]">
+                                    Displayed in Portal, Email &amp; Calendar
+                                </span>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-[var(--foreground)] mb-1">
+                                    Action / Next Step
+                                </label>
+                                <textarea
+                                    rows={2}
+                                    value={nextStep}
+                                    onChange={e => setNextStep(e.target.value)}
+                                    placeholder="e.g. Client to submit executed affidavit / Counsel to file reply & attend next hearing..."
+                                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)] resize-y"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div>
+                                    <label className="block text-[11px] font-medium text-[var(--muted-foreground)] mb-1">
+                                        📅 Follow-Up Date
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={followUpDate}
+                                        onChange={e => setFollowUpDate(e.target.value)}
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-[var(--muted-foreground)] mb-1">
+                                        ⏰ Follow-Up Time
+                                    </label>
+                                    <input
+                                        type="time"
+                                        value={followUpTime}
+                                        onChange={e => setFollowUpTime(e.target.value)}
+                                        disabled={!followUpDate}
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)] disabled:opacity-50"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] font-medium text-[var(--muted-foreground)] mb-1">
+                                        📍 Venue / Location (Optional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={followUpLocation}
+                                        onChange={e => setFollowUpLocation(e.target.value)}
+                                        placeholder="e.g. Courtroom 4 / Chambers"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                            </div>
+
+                            {followUpDate && (
+                                <label className="flex items-center gap-2 text-xs text-[var(--foreground)] cursor-pointer pt-0.5">
+                                    <input
+                                        type="checkbox"
+                                        checked={scheduleCalendarFollowUp}
+                                        onChange={e => setScheduleCalendarFollowUp(e.target.checked)}
+                                        className="accent-[var(--primary)]"
+                                    />
+                                    <span>Automatically add this follow-up date to the Firm Calendar &amp; Client Portal Calendar</span>
+                                </label>
+                            )}
                         </div>
 
                         {/* Delivery Channels */}

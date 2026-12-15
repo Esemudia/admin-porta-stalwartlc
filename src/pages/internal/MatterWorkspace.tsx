@@ -1,40 +1,64 @@
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { API_BASE, getAuthHeaders, fetchMatters, updateMatter, fetchDocuments, uploadDocument, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
+import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, updateMatter, fetchDocuments, uploadDocument, updateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
 import { getSession } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
 import DocumentAlterationModal from "../../components/DocumentAlterationModal";
-import { COURTS, DOCUMENT_CATEGORIES, NIGERIAN_STATES } from "../../data";
+import SendClientUpdateModal from "../../components/SendClientUpdateModal";
+import MoveMatterClientModal from "../../components/MoveMatterClientModal";
+import { COURTS, DOCUMENT_CATEGORIES, NIGERIAN_STATES, normalizeDocumentCategory, getDocumentCategoryMeta, type DocumentCategory } from "../../data";
 export default function MatterWorkspace() {
     const session = getSession();
     const isAdmin = session?.role === 'super_admin' || session?.role === 'exec_secretary';
     const { id } = useParams();
     const [matter, setMatter] = useState<any>(null);
+    const [allMatters, setAllMatters] = useState<any[]>([]);
+    const [clientsList, setClientsList] = useState<any[]>([]);
+    const [isSendingUpdate, setIsSendingUpdate] = useState(false);
+    const [isMovingClient, setIsMovingClient] = useState(false);
+    const [updateToast, setUpdateToast] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('dashboard'); // dashboard | documents
 
     // Matter Editing State
     const [isEditingSettings, setIsEditingSettings] = useState(false);
+    const [isEditingOpposingCounsel, setIsEditingOpposingCounsel] = useState(false);
+    const [savingOpposingCounsel, setSavingOpposingCounsel] = useState(false);
     const [matterSettings, setMatterSettings] = useState({
         title: "",
         status: "active",
         matterType: "Litigation",
         court: "Federal High Court",
         state: "",
-        suitNumber: ""
+        suitNumber: "",
+        opposingParty: "",
+        opposingCounsel: "",
+        opposingCounselFirm: "",
+        opposingCounselPhone: "",
+        opposingCounselEmail: "",
+        opposingCounselAddress: ""
+    });
+    const [opposingForm, setOpposingForm] = useState({
+        opposingParty: "",
+        name: "",
+        firm: "",
+        phone: "",
+        email: "",
+        address: ""
     });
 
     // Document State
     const [docsList, setDocsList] = useState<any[]>([]);
     const [docAlterationRequests, setDocAlterationRequests] = useState<DocumentAlterationRequestItem[]>([]);
-    const [docCategoryFilter, setDocCategoryFilter] = useState<'all' | 'Court Processes' | 'Exhibits'>('all');
+    const [docCategoryFilter, setDocCategoryFilter] = useState<'all' | DocumentCategory>('all');
     const [isUploading, setIsUploading] = useState(false);
     const [alterationTarget, setAlterationTarget] = useState<{ doc: any; initialAction: DocumentAlterationActionType } | null>(null);
     const [viewingDoc, setViewingDoc] = useState<any>(null); // Active document to view
     const [newDoc, setNewDoc] = useState({ name: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [docNotice, setDocNotice] = useState<string | null>(null);
+    const [updatingCategoryDocId, setUpdatingCategoryDocId] = useState<string | null>(null);
 
     // Task State
     const [tasksList, setTasksList] = useState<any[]>([]);
@@ -75,12 +99,15 @@ export default function MatterWorkspace() {
     useEffect(() => {
         Promise.all([
             fetchMatters(),
+            fetchClients().catch(() => []),
             fetchDocuments(),
             fetchDocumentAlterationRequests('all').catch(() => []),
             fetchTasks(),
             fetchInvoices(),
             fetchEvents()
-        ]).then(([matters, allDocs, allReqs, allTasks, allInvoices, allEvents]) => {
+        ]).then(([matters, allClients, allDocs, allReqs, allTasks, allInvoices, allEvents]) => {
+            setAllMatters(Array.isArray(matters) ? matters : []);
+            setClientsList(Array.isArray(allClients) ? allClients : []);
             const found = matters.find((m: any) => m._id === id || m.id === id);
             setMatter(found);
 
@@ -122,7 +149,7 @@ export default function MatterWorkspace() {
             await uploadDocument({
                 name: newDoc.name,
                 documentNumber: `STW-DOC-${Math.floor(Math.random() * 10000)}`,
-                category: newDoc.type === 'Exhibits' ? 'Exhibits' : 'Court Processes',
+                category: normalizeDocumentCategory(newDoc.type),
                 matterId: matter?._id || id,
                 filingdate: newDoc.filingdate
             }, selectedFile);
@@ -136,6 +163,32 @@ export default function MatterWorkspace() {
     const showDocNotice = (msg: string) => {
         setDocNotice(msg);
         setTimeout(() => setDocNotice(null), 5000);
+    };
+
+    const handleWorkspaceCategoryChange = async (doc: any, nextCategory: DocumentCategory) => {
+        const docId = (doc._id || doc.id)?.toString();
+        if (!docId || normalizeDocumentCategory(doc.category) === nextCategory) return;
+        setUpdatingCategoryDocId(docId);
+        try {
+            const res = await updateDocumentCategory(docId, nextCategory);
+            if (res?.requiresApproval === false && res?.document) {
+                setDocsList(prev =>
+                    prev.map(item =>
+                        (item._id || item.id)?.toString() === docId
+                            ? { ...item, category: nextCategory }
+                            : item,
+                    ),
+                );
+                showDocNotice(res.message || `Updated "${doc.name}" category to ${nextCategory}.`);
+            } else {
+                showDocNotice(res?.message || `Category change request submitted for Admin approval.`);
+                await reloadDocumentsAndRequests();
+            }
+        } catch (err: any) {
+            alert(err.message || "Failed to update document category.");
+        } finally {
+            setUpdatingCategoryDocId(null);
+        }
     };
 
     const handleCreateTask = async (e: React.FormEvent) => {
@@ -216,10 +269,60 @@ export default function MatterWorkspace() {
                     location: matterSettings.state,
                     suitNumber: matterSettings.suitNumber,
                     caseNumber: matterSettings.suitNumber
+                },
+                opposingParty: matterSettings.opposingParty.trim(),
+                opposingCounsel: matterSettings.opposingCounsel.trim(),
+                opposingCounselDetails: {
+                    name: matterSettings.opposingCounsel.trim(),
+                    firm: matterSettings.opposingCounselFirm.trim(),
+                    phone: matterSettings.opposingCounselPhone.trim(),
+                    email: matterSettings.opposingCounselEmail.trim(),
+                    address: matterSettings.opposingCounselAddress.trim(),
                 }
             });
             window.location.reload();
         } catch (e) { console.error(e); }
+    };
+
+    const handleOpenOpposingCounselEditor = () => {
+        const details = matter?.opposingCounselDetails || {};
+        setOpposingForm({
+            opposingParty: matter?.opposingParty || "",
+            name: details.name || matter?.opposingCounsel || "",
+            firm: details.firm || "",
+            phone: details.phone || "",
+            email: details.email || "",
+            address: details.address || ""
+        });
+        setIsEditingOpposingCounsel(true);
+    };
+
+    const handleSaveOpposingCounsel = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingOpposingCounsel(true);
+        try {
+            const payload = {
+                opposingParty: opposingForm.opposingParty.trim(),
+                opposingCounsel: opposingForm.name.trim(),
+                opposingCounselDetails: {
+                    name: opposingForm.name.trim(),
+                    firm: opposingForm.firm.trim(),
+                    phone: opposingForm.phone.trim(),
+                    email: opposingForm.email.trim(),
+                    address: opposingForm.address.trim(),
+                }
+            };
+            const updated = await updateMatter(matter._id || id, payload);
+            setMatter((prev: any) => ({ ...(prev || {}), ...(updated || payload) }));
+            setIsEditingOpposingCounsel(false);
+            setUpdateToast("Opposing counsel & party details updated successfully.");
+            setTimeout(() => setUpdateToast(null), 5000);
+        } catch (err) {
+            console.error("Failed updating opposing counsel:", err);
+            alert("Failed to update opposing counsel details.");
+        } finally {
+            setSavingOpposingCounsel(false);
+        }
     };
 
     if (loading) return <div className="p-10 text-center text-[var(--muted-foreground)]">Decrypting Matter Workspace...</div>;
@@ -287,11 +390,32 @@ export default function MatterWorkspace() {
                     <div className="flex flex-wrap gap-4 text-sm text-white/80 font-mono">
                         <span className="bg-white/10 px-3 py-1 rounded">Status: <strong className="uppercase text-white">{matter.status || 'Active'}</strong></span>
                         <span className="bg-white/10 px-3 py-1 rounded">Type: <strong className="text-white">{matter.matterType || 'Litigation'}</strong></span>
-                        <span className="bg-white/10 px-3 py-1 rounded">Client ID: <strong className="text-white">{matter.clientName || matter.clientId || matter.client || 'Confidential'}</strong></span>
+                        <span className="bg-white/10 px-3 py-1 rounded">Client: <strong className="text-white">{(() => {
+                            const cid = (matter.clientId?._id || matter.clientId || matter.client)?.toString();
+                            const cl = clientsList.find((c: any) => (c._id || c.id)?.toString() === cid);
+                            if (cl) {
+                                return cl.companyName || `${cl.firstName || ''} ${cl.lastName || ''}`.trim() || cl.email || cid;
+                            }
+                            return matter.clientName || cid || 'Confidential';
+                        })()}</strong></span>
                     </div>
                 </div>
                 {isAdmin && (
                     <div className="relative z-10 mt-6 md:mt-0 flex flex-wrap items-center gap-2.5">
+                        <button
+                            onClick={() => setIsSendingUpdate(true)}
+                            className="px-4 py-2 bg-white/15 hover:bg-white/25 text-white border border-white/25 font-semibold text-sm rounded shadow-sm transition-colors flex items-center gap-1.5"
+                            title="Send in-app message and email update to this matter's client"
+                        >
+                            <span>📨</span> Send Update
+                        </button>
+                        <button
+                            onClick={() => setIsMovingClient(true)}
+                            className="px-4 py-2 bg-sky-500/20 hover:bg-sky-500/35 text-sky-100 border border-sky-300/35 font-semibold text-sm rounded shadow-sm transition-colors flex items-center gap-1.5"
+                            title="Move this matter to a different client"
+                        >
+                            <span>🔄</span> Move Client
+                        </button>
                         {matter.status !== 'archived' ? (
                             <button
                                 onClick={async () => {
@@ -318,13 +442,20 @@ export default function MatterWorkspace() {
                             </button>
                         )}
                         <button onClick={() => {
+                            const details = matter.opposingCounselDetails || {};
                             setMatterSettings({
                                 title: matter.title || "",
                                 status: matter.status || "active",
                                 matterType: matter.matterType || "Litigation",
                                 court: matter.courtName || matter.court?.name || "Federal High Court",
                                 state: matter.state || matter.court?.location || "",
-                                suitNumber: matter.suitNumber || matter.court?.suitNumber || matter.court?.caseNumber || ""
+                                suitNumber: matter.suitNumber || matter.court?.suitNumber || matter.court?.caseNumber || "",
+                                opposingParty: matter.opposingParty || "",
+                                opposingCounsel: details.name || matter.opposingCounsel || "",
+                                opposingCounselFirm: details.firm || "",
+                                opposingCounselPhone: details.phone || "",
+                                opposingCounselEmail: details.email || "",
+                                opposingCounselAddress: details.address || ""
                             });
                             setIsEditingSettings(true);
                         }} className="px-5 py-2 bg-[var(--accent)] text-[var(--primary)] font-semibold text-sm rounded shadow-sm hover:brightness-110 transition-colors">
@@ -336,6 +467,14 @@ export default function MatterWorkspace() {
                     <div className="text-[12rem] leading-none transform -translate-y-12 translate-x-12">⚖️</div>
                 </div>
             </div>
+
+            {/* Client Update Sent Toast */}
+            {updateToast && (
+                <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
+                    <span>✓ {updateToast}</span>
+                    <button onClick={() => setUpdateToast(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
 
             {/* Cold Archive Notice Banner */}
             {matter.status === 'archived' && (
@@ -393,6 +532,55 @@ export default function MatterWorkspace() {
                         <h3 className="font-semibold text-lg text-[var(--foreground)]">Invoicing</h3>
                         <p className="text-sm text-[var(--muted-foreground)] mt-1 line-clamp-2">Track billable hours, expenses, proformas, and financial ledgers for this case.</p>
                     </button>
+
+                    {/* Opposing Party & Opposing Counsel Panel */}
+                    <div className="md:col-span-2 lg:col-span-3 p-6 bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[var(--border)]">
+                            <div>
+                                <h3 className="font-serif text-lg font-semibold text-[var(--foreground)] flex items-center gap-2">
+                                    <span>⚖️</span> Opposing Party &amp; Counsel
+                                </h3>
+                                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                                    Opposing counsel contact record and service address for this matter.
+                                </p>
+                            </div>
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    onClick={handleOpenOpposingCounselEditor}
+                                    className="px-3.5 py-2 bg-[var(--primary)] text-white text-xs font-semibold rounded shadow-sm hover:brightness-110 transition-all flex items-center gap-1.5 self-start sm:self-auto"
+                                >
+                                    <span>✏️</span> Update Opposing Counsel
+                                </button>
+                            )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Opposing Party</div>
+                                <div className="font-medium text-[var(--foreground)]">{matter.opposingParty || <span className="text-[var(--muted-foreground)] font-normal">Not recorded</span>}</div>
+                            </div>
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Opposing Counsel Name</div>
+                                <div className="font-medium text-[var(--foreground)]">{matter.opposingCounselDetails?.name || matter.opposingCounsel || <span className="text-[var(--muted-foreground)] font-normal">Not recorded</span>}</div>
+                            </div>
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Law Firm / Chambers</div>
+                                <div className="font-medium text-[var(--foreground)]">{matter.opposingCounselDetails?.firm || <span className="text-[var(--muted-foreground)] font-normal">Not recorded</span>}</div>
+                            </div>
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Phone Number</div>
+                                <div className="font-mono text-xs text-[var(--foreground)]">{matter.opposingCounselDetails?.phone || <span className="text-[var(--muted-foreground)] font-sans">Not recorded</span>}</div>
+                            </div>
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Email Address</div>
+                                <div className="font-mono text-xs text-[var(--foreground)] break-all">{matter.opposingCounselDetails?.email || <span className="text-[var(--muted-foreground)] font-sans">Not recorded</span>}</div>
+                            </div>
+                            <div className="p-3 rounded-md bg-[var(--muted)]/30 border border-[var(--border)]">
+                                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] mb-1">Chambers / Service Address</div>
+                                <div className="text-xs text-[var(--foreground)]">{matter.opposingCounselDetails?.address || <span className="text-[var(--muted-foreground)]">Not recorded</span>}</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -402,7 +590,7 @@ export default function MatterWorkspace() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between p-6 border-b border-[var(--border)] gap-4">
                         <div>
                             <h2 className="font-serif text-xl font-semibold text-[var(--foreground)]">Vaulted Documents</h2>
-                            <p className="text-sm text-[var(--muted-foreground)] mt-1">Court Processes and Exhibits indexed to this litigation workspace.</p>
+                            <p className="text-sm text-[var(--muted-foreground)] mt-1">Legal filings, agreements, correspondence, exhibits, and other documents indexed to this workspace.</p>
                         </div>
                         <button
                             onClick={() => setIsUploading(true)}
@@ -412,27 +600,45 @@ export default function MatterWorkspace() {
                         </button>
                     </div>
 
-                    {/* Category Filter Tabs */}
-                    <div className="flex items-center gap-2 px-6 py-3 border-b border-[var(--border)] bg-[var(--muted)]/20 overflow-x-auto">
-                        <span className="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)] mr-2 shrink-0">Category:</span>
-                        <button
-                            onClick={() => setDocCategoryFilter('all')}
-                            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${docCategoryFilter === 'all' ? 'bg-[var(--primary)] text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
+                    {/* Category Filter Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 border-b border-[var(--border)] bg-[var(--muted)]/20">
+                        <div className="flex items-center gap-2 overflow-x-auto">
+                            <span className="text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)] mr-1 shrink-0">Category:</span>
+                            <button
+                                onClick={() => setDocCategoryFilter('all')}
+                                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${docCategoryFilter === 'all' ? 'bg-[var(--primary)] text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
+                            >
+                                All ({docsList.length})
+                            </button>
+                            {DOCUMENT_CATEGORIES.filter(cat => docsList.some((d: any) => normalizeDocumentCategory(d.category) === cat)).map(cat => {
+                                const meta = getDocumentCategoryMeta(cat);
+                                const count = docsList.filter((d: any) => normalizeDocumentCategory(d.category) === cat).length;
+                                return (
+                                    <button
+                                        key={cat}
+                                        onClick={() => setDocCategoryFilter(cat)}
+                                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${docCategoryFilter === cat ? 'bg-[var(--primary)] text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
+                                    >
+                                        {meta.icon} {cat} ({count})
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <select
+                            value={docCategoryFilter}
+                            onChange={e => setDocCategoryFilter(e.target.value as 'all' | DocumentCategory)}
+                            className="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-1 text-xs text-[var(--foreground)] outline-none focus:border-[var(--primary)]"
                         >
-                            All ({docsList.length})
-                        </button>
-                        <button
-                            onClick={() => setDocCategoryFilter('Court Processes')}
-                            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${docCategoryFilter === 'Court Processes' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
-                        >
-                            ⚖️ Court Processes ({docsList.filter((d: any) => !(d.category || '').toLowerCase().includes('exhibit') && !(d.category || '').toLowerCase().includes('evidence')).length})
-                        </button>
-                        <button
-                            onClick={() => setDocCategoryFilter('Exhibits')}
-                            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${docCategoryFilter === 'Exhibits' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
-                        >
-                            📎 Exhibits ({docsList.filter((d: any) => (d.category || '').toLowerCase().includes('exhibit') || (d.category || '').toLowerCase().includes('evidence')).length})
-                        </button>
+                            <option value="all">Filter: All Categories</option>
+                            {DOCUMENT_CATEGORIES.map(cat => {
+                                const meta = getDocumentCategoryMeta(cat);
+                                return (
+                                    <option key={cat} value={cat}>
+                                        {meta.icon} {cat}
+                                    </option>
+                                );
+                            })}
+                        </select>
                     </div>
 
                     <div className="grid grid-cols-6 text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--muted)]/50 p-4 border-b border-[var(--border)]">
@@ -448,33 +654,23 @@ export default function MatterWorkspace() {
                             No documents found in this workspace vault.
                         </div>
                     ) : docsList
-                        .filter((d: any) => {
-                            const isExhibit = (d.category || '').toLowerCase().includes('exhibit') || (d.category || '').toLowerCase().includes('evidence');
-                            if (docCategoryFilter === 'Court Processes') return !isExhibit;
-                            if (docCategoryFilter === 'Exhibits') return isExhibit;
-                            return true;
-                        })
+                        .filter((d: any) => docCategoryFilter === 'all' || normalizeDocumentCategory(d.category) === docCategoryFilter)
                         .length === 0 ? (
                         <div className="p-12 text-center text-[var(--muted-foreground)] text-sm">
                             No documents matching the selected category ({docCategoryFilter}).
                         </div>
                     ) : (
                         docsList
-                            .filter((d: any) => {
-                                const isExhibit = (d.category || '').toLowerCase().includes('exhibit') || (d.category || '').toLowerCase().includes('evidence');
-                                if (docCategoryFilter === 'Court Processes') return !isExhibit;
-                                if (docCategoryFilter === 'Exhibits') return isExhibit;
-                                return true;
-                            })
+                            .filter((d: any) => docCategoryFilter === 'all' || normalizeDocumentCategory(d.category) === docCategoryFilter)
                             .map((d: any) => {
-                                const isExhibit = (d.category || '').toLowerCase().includes('exhibit') || (d.category || '').toLowerCase().includes('evidence');
+                                const catMeta = getDocumentCategoryMeta(d.category);
                                 const pendingCountForDoc = docAlterationRequests.filter(
                                     r => r.status === 'pending' && r.documentId?.toString() === (d._id || d.id)?.toString()
                                 ).length;
                                 return (
                                     <div key={d._id || d.id} className="grid grid-cols-6 text-sm p-4 border-b border-[var(--border)] items-center hover:bg-[var(--muted)]/30 transition-colors last:border-0 group">
                                         <div className="col-span-2 font-medium text-[var(--foreground)] flex items-center gap-3 min-w-0">
-                                            <span className="text-xl shrink-0">📄</span>
+                                            <span className="text-xl shrink-0">{catMeta.icon}</span>
                                             <div className="min-w-0">
                                                 <div className="truncate">{d.name}</div>
                                                 {pendingCountForDoc > 0 && (
@@ -485,13 +681,38 @@ export default function MatterWorkspace() {
                                             </div>
                                         </div>
                                         <div>
-                                            <span className={`text-xs px-2.5 py-1 rounded font-semibold font-mono inline-flex items-center gap-1 ${
-                                                isExhibit
-                                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                                                    : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30'
-                                            }`}>
-                                                {isExhibit ? '📎 Exhibits' : '⚖️ Court Processes'}
-                                            </span>
+                                            {isAdmin ? (
+                                                <select
+                                                    aria-label={`Change category for ${d.name}`}
+                                                    value={catMeta.label}
+                                                    disabled={updatingCategoryDocId === (d._id || d.id)?.toString()}
+                                                    onChange={e =>
+                                                        handleWorkspaceCategoryChange(
+                                                            d,
+                                                            e.target.value as DocumentCategory,
+                                                        )
+                                                    }
+                                                    className={`text-xs px-2 py-1 rounded font-semibold font-mono border outline-none cursor-pointer max-w-full disabled:opacity-60 ${catMeta.badgeClass}`}
+                                                    title="Click to re-categorize this document"
+                                                >
+                                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                                        const meta = getDocumentCategoryMeta(cat);
+                                                        return (
+                                                            <option
+                                                                key={cat}
+                                                                value={cat}
+                                                                className="bg-[var(--card)] text-[var(--foreground)]"
+                                                            >
+                                                                {meta.icon} {cat}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </select>
+                                            ) : (
+                                                <span className={`text-xs px-2.5 py-1 rounded font-semibold font-mono inline-flex items-center gap-1 border ${catMeta.badgeClass}`}>
+                                                    {catMeta.icon} {catMeta.label}
+                                                </span>
+                                            )}
                                         </div>
                                         <div className="font-mono text-xs text-[var(--muted-foreground)]">{d.documentNumber}</div>
                                         <div className="text-xs text-[var(--muted-foreground)]">{new Date(d.filingdate || d.createdAt).toLocaleDateString()}</div>
@@ -884,9 +1105,12 @@ export default function MatterWorkspace() {
                             <div>
                                 <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Document Category</label>
                                 <select value={newDoc.type} onChange={e => setNewDoc({ ...newDoc, type: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
-                                    {DOCUMENT_CATEGORIES.map(cat => (
-                                        <option key={cat} value={cat}>{cat === 'Court Processes' ? '⚖️ Court Processes' : '📎 Exhibits'}</option>
-                                    ))}
+                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                        const meta = getDocumentCategoryMeta(cat);
+                                        return (
+                                            <option key={cat} value={cat}>{meta.icon} {cat}</option>
+                                        );
+                                    })}
                                 </select>
                             </div>
                             <div>
@@ -921,15 +1145,15 @@ export default function MatterWorkspace() {
             {
                 isEditingSettings && (
                     <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
-                        <div className="bg-[var(--card)] w-full max-w-md rounded-lg shadow-xl p-6 border border-[var(--border)]">
+                        <div className="bg-[var(--card)] w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg shadow-xl p-6 border border-[var(--border)]">
                             <h2 className="text-xl font-serif font-semibold mb-1 text-[var(--foreground)]">Matter Settings</h2>
-                            <p className="text-[var(--muted-foreground)] text-xs mb-4">Update the legal docket, court jurisdiction, and lifecycle markings of this workspace.</p>
+                            <p className="text-[var(--muted-foreground)] text-xs mb-4">Update the legal docket, court jurisdiction, opposing counsel, and lifecycle markings of this workspace.</p>
                             <form onSubmit={handleUpdateMatterSettings} className="space-y-4">
                                 <div>
                                     <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Matter Title / Summary</label>
                                     <input required value={matterSettings.title} onChange={e => setMatterSettings({ ...matterSettings, title: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Matter Type</label>
                                         <select value={matterSettings.matterType} onChange={e => setMatterSettings({ ...matterSettings, matterType: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
@@ -937,7 +1161,7 @@ export default function MatterWorkspace() {
                                             <option value="Police Investigations">Police Investigations</option>
                                             <option value="Commercial Transactions">Commercial Transactions</option>
                                             <option value="Corporate Advisory">Corporate Advisory</option>
-                                            <option value="Real Estate & Property">Real Estate & Property</option>
+                                            <option value="Real Estate & Property">Real Estate &amp; Property</option>
                                             <option value="Regulatory Compliance">Regulatory Compliance</option>
                                             <option value="Intellectual Property">Intellectual Property</option>
                                             <option value="Other">Other</option>
@@ -946,34 +1170,39 @@ export default function MatterWorkspace() {
                                     <div>
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Lifecycle Status</label>
                                         <select value={matterSettings.status} onChange={e => setMatterSettings({ ...matterSettings, status: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] capitalize text-[var(--foreground)]">
-                                            <option value="active">Active (Pending Hearing/Discovery)</option>
+                                            <option value="active">Active (Ongoing Proceedings)</option>
+                                            <option value="pending">Pending (Awaiting Allocation/Filing)</option>
+                                            <option value="on_hold">On Hold (Stay of Execution/Settlement)</option>
                                             <option value="appealing">Appealing Judgement</option>
                                             <option value="completed (judgement in favour)">Completed (Judgement in Favour)</option>
                                             <option value="completed (judgement against)">Completed (Judgement Against)</option>
-                                            <option value="finished">Finished (Closed/Archived)</option>
+                                            <option value="closed">Closed (Formally Concluded)</option>
+                                            <option value="archived">Archived (Digital Cold Storage)</option>
                                         </select>
                                     </div>
                                 </div>
                                 <div className="p-3 bg-[var(--muted)]/40 rounded border border-[var(--border)] space-y-3">
                                     <div className="text-xs font-semibold uppercase tracking-wider text-[var(--foreground)] flex items-center gap-1.5">
-                                        <span>🏛️</span> Court & Litigation Details
+                                        <span>🏛️</span> Court &amp; Litigation Details
                                     </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">The Court</label>
-                                        <select value={matterSettings.court} onChange={e => setMatterSettings({ ...matterSettings, court: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
-                                            {COURTS.map(c => (
-                                                <option key={c} value={c}>{c}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction</label>
-                                        <select value={matterSettings.state} onChange={e => setMatterSettings({ ...matterSettings, state: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
-                                            <option value="">Select State...</option>
-                                            {NIGERIAN_STATES.map(st => (
-                                                <option key={st} value={st}>{st}</option>
-                                            ))}
-                                        </select>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">The Court</label>
+                                            <select value={matterSettings.court} onChange={e => setMatterSettings({ ...matterSettings, court: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
+                                                {COURTS.map(c => (
+                                                    <option key={c} value={c}>{c}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State / Jurisdiction</label>
+                                            <select value={matterSettings.state} onChange={e => setMatterSettings({ ...matterSettings, state: e.target.value })} className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]">
+                                                <option value="">Select State...</option>
+                                                {NIGERIAN_STATES.map(st => (
+                                                    <option key={st} value={st}>{st}</option>
+                                                ))}
+                                            </select>
+                                        </div>
                                     </div>
                                     <div>
                                         <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Suit Number</label>
@@ -983,6 +1212,73 @@ export default function MatterWorkspace() {
                                             onChange={e => setMatterSettings({ ...matterSettings, suitNumber: e.target.value })}
                                             className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] font-mono text-[var(--foreground)]"
                                         />
+                                    </div>
+                                </div>
+
+                                <div className="p-3 bg-[var(--muted)]/40 rounded border border-[var(--border)] space-y-3">
+                                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--foreground)] flex items-center gap-1.5">
+                                        <span>⚖️</span> Opposing Party &amp; Counsel
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Party</label>
+                                            <input
+                                                placeholder="e.g. Zenith Holdings Ltd"
+                                                value={matterSettings.opposingParty}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingParty: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Counsel Name</label>
+                                            <input
+                                                placeholder="e.g. Chief A. O. Adeyemi, SAN"
+                                                value={matterSettings.opposingCounsel}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingCounsel: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Law Firm / Chambers</label>
+                                            <input
+                                                placeholder="e.g. Adeyemi & Co. Chambers"
+                                                value={matterSettings.opposingCounselFirm}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingCounselFirm: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Counsel Phone</label>
+                                            <input
+                                                placeholder="e.g. +234 803 000 0000"
+                                                value={matterSettings.opposingCounselPhone}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingCounselPhone: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Counsel Email</label>
+                                            <input
+                                                type="email"
+                                                placeholder="e.g. counsel@chambers.com"
+                                                value={matterSettings.opposingCounselEmail}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingCounselEmail: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Chambers / Service Address</label>
+                                            <input
+                                                placeholder="e.g. 14 Marina Road, Port Harcourt"
+                                                value={matterSettings.opposingCounselAddress}
+                                                onChange={e => setMatterSettings({ ...matterSettings, opposingCounselAddress: e.target.value })}
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="flex justify-end gap-3 pt-2">
@@ -1272,41 +1568,152 @@ export default function MatterWorkspace() {
                     </div>
                 )
             }
-            {/* Matter Settings Editing Modal */}
-            {isEditingSettings && (
+            {/* Move Matter to Another Client Modal */}
+            {isMovingClient && (
+                <MoveMatterClientModal
+                    matter={{
+                        id: (matter._id || id || "").toString(),
+                        title: matter.title || "Untitled Matter",
+                        matterNumber: matter.matterNumber || matter.caseNumber,
+                        clientId: (matter.clientId?._id || matter.clientId || matter.client || "").toString(),
+                        clientName: (() => {
+                            const cid = (matter.clientId?._id || matter.clientId || matter.client)?.toString();
+                            const cl = clientsList.find((c: any) => (c._id || c.id)?.toString() === cid);
+                            if (cl) return cl.companyName || `${cl.firstName || ""} ${cl.lastName || ""}`.trim() || cl.email;
+                            return matter.clientName || undefined;
+                        })(),
+                    }}
+                    clients={clientsList}
+                    onClose={() => setIsMovingClient(false)}
+                    onMoved={(res) => {
+                        setMatter((prev: any) => ({
+                            ...(prev || {}),
+                            ...(res.matter || {}),
+                            clientId: res.newClientId,
+                            clientName: res.newClientName,
+                        }));
+                        setUpdateToast(res.message);
+                        setTimeout(() => setUpdateToast(null), 6000);
+                    }}
+                />
+            )}
+
+            {/* Send Client Update (Message + Email) Modal */}
+            {isSendingUpdate && (
+                <SendClientUpdateModal
+                    clients={clientsList}
+                    initialClient={
+                        clientsList.find(
+                            (cl: any) =>
+                                (cl._id || cl.id)?.toString() ===
+                                (matter?.clientId?._id || matter?.clientId)?.toString(),
+                        ) || null
+                    }
+                    initialMatters={allMatters}
+                    initialMatterId={(matter?._id || id || "").toString()}
+                    onClose={() => setIsSendingUpdate(false)}
+                    onSent={(res) => {
+                        setUpdateToast(res.message);
+                        setTimeout(() => setUpdateToast(null), 6000);
+                    }}
+                />
+            )}
+
+            {/* Quick Opposing Party & Counsel Editor Modal */}
+            {isEditingOpposingCounsel && (
                 <div className="fixed inset-0 bg-black/50 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
-                    <div className="bg-[var(--card)] w-full max-w-md rounded-lg shadow-xl p-6 border border-[var(--border)] animate-fade-in">
-                        <h2 className="text-xl font-serif font-semibold mb-4 text-[var(--foreground)]">Edit Matter Settings</h2>
-                        <form onSubmit={handleUpdateMatterSettings} className="space-y-4">
+                    <div className="bg-[var(--card)] w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg shadow-xl p-6 border border-[var(--border)] animate-fade-in">
+                        <div className="flex items-start justify-between gap-3 mb-4">
                             <div>
-                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Matter Title</label>
+                                <h2 className="text-xl font-serif font-semibold text-[var(--foreground)]">Update Opposing Counsel Details</h2>
+                                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                                    Maintain opposing party and opposing counsel contact information for {matter.matterNumber || matter.title}.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsEditingOpposingCounsel(false)}
+                                className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-lg leading-none"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <form onSubmit={handleSaveOpposingCounsel} className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Party</label>
+                                    <input
+                                        value={opposingForm.opposingParty}
+                                        onChange={e => setOpposingForm({ ...opposingForm, opposingParty: e.target.value })}
+                                        placeholder="e.g. First Continental Bank Plc"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Counsel Name</label>
+                                    <input
+                                        value={opposingForm.name}
+                                        onChange={e => setOpposingForm({ ...opposingForm, name: e.target.value })}
+                                        placeholder="e.g. Chief A. O. Adeyemi, SAN"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Law Firm / Chambers</label>
                                 <input
-                                    required
-                                    value={matterSettings.title}
-                                    onChange={e => setMatterSettings({ ...matterSettings, title: e.target.value })}
+                                    value={opposingForm.firm}
+                                    onChange={e => setOpposingForm({ ...opposingForm, firm: e.target.value })}
+                                    placeholder="e.g. Adeyemi & Co. Legal Practitioners"
                                     className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
                                 />
                             </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Phone Number</label>
+                                    <input
+                                        value={opposingForm.phone}
+                                        onChange={e => setOpposingForm({ ...opposingForm, phone: e.target.value })}
+                                        placeholder="e.g. +234 803 000 0000"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Email Address</label>
+                                    <input
+                                        type="email"
+                                        value={opposingForm.email}
+                                        onChange={e => setOpposingForm({ ...opposingForm, email: e.target.value })}
+                                        placeholder="e.g. counsel@chambers.com"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                            </div>
                             <div>
-                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Lifecycle Status</label>
-                                <select
-                                    value={matterSettings.status}
-                                    onChange={e => setMatterSettings({ ...matterSettings, status: e.target.value })}
+                                <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Chambers / Address for Service</label>
+                                <textarea
+                                    rows={2}
+                                    value={opposingForm.address}
+                                    onChange={e => setOpposingForm({ ...opposingForm, address: e.target.value })}
+                                    placeholder="e.g. 14 Marina Road, Port Harcourt, Rivers State"
                                     className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                />
+                            </div>
+                            <div className="flex justify-end gap-3 pt-2 border-t border-[var(--border)]">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsEditingOpposingCounsel(false)}
+                                    className="px-4 py-2 border border-[var(--border)] text-[var(--foreground)] text-sm rounded hover:bg-[var(--muted)]"
                                 >
-                                    <option value="active">Active (Ongoing Proceedings)</option>
-                                    <option value="pending">Pending (Awaiting Allocation/Filing)</option>
-                                    <option value="on_hold">On Hold (Stay of Execution/Settlement)</option>
-                                    <option value="closed">Closed (Formally Concluded)</option>
-                                    <option value="archived">Archived (Digital Cold Storage)</option>
-                                </select>
-                            </div>
-                            <div className="p-3 bg-[var(--muted)]/40 rounded text-xs text-[var(--muted-foreground)] leading-relaxed">
-                                ℹ️ You can archive or unarchive this case at any time. Archiving preserves all documents, versions, and billing ledgers.
-                            </div>
-                            <div className="flex justify-end gap-3 pt-2">
-                                <button type="button" onClick={() => setIsEditingSettings(false)} className="px-4 py-2 border border-[var(--border)] text-[var(--foreground)] text-sm rounded hover:bg-[var(--muted)]">Cancel</button>
-                                <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-sm rounded hover:brightness-110">Save Settings</button>
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingOpposingCounsel}
+                                    className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 disabled:opacity-50"
+                                >
+                                    {savingOpposingCounsel ? "Saving..." : "Save Opposing Counsel"}
+                                </button>
                             </div>
                         </form>
                     </div>

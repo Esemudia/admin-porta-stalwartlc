@@ -125,6 +125,26 @@ export async function updateMatter(id: string, data: any) {
     return res.json();
 }
 
+export async function reassignMatterClient(
+    matterId: string,
+    payload: { clientId: string; transferLinkedRecords?: boolean; reason?: string },
+) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/matters/${matterId}/reassign-client`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            ...payload,
+            userRole: session?.role,
+        }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to move matter to the selected client');
+    }
+    return res.json();
+}
+
 export async function updateDocument(id: string, data: any) {
     const res = await fetch(`${API_BASE}/documents/${id}`, {
         method: 'PATCH',
@@ -134,6 +154,24 @@ export async function updateDocument(id: string, data: any) {
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.message || 'Failed to update document');
+    }
+    return res.json();
+}
+
+export async function updateDocumentCategory(id: string, category: string, reason?: string) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/documents/${id}/category`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            category,
+            reason,
+            userRole: session?.role,
+        })
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to update document category');
     }
     return res.json();
 }
@@ -591,6 +629,11 @@ export interface ClientUpdatePayload {
     matterTitle?: string;
     subject: string;
     body: string;
+    nextStep?: string;
+    followUpDate?: string;
+    followUpTime?: string;
+    followUpLocation?: string;
+    scheduleCalendarFollowUp?: boolean;
     sendMessage?: boolean;
     sendEmail?: boolean;
     includeRepresentative?: boolean;
@@ -603,6 +646,7 @@ export interface ClientUpdateResponse {
     messagesSaved: number;
     emailsSent: number;
     emailsFailed: number;
+    calendarEventsCreated?: number;
     smtpConfigured: boolean;
     emailProvider: string;
     emailConfigHint?: string;
@@ -613,6 +657,7 @@ export interface ClientUpdateResponse {
         cc: string[];
         messageId?: string;
         messageSaved: boolean;
+        followUpEventId?: string;
         emailStatus: 'sent' | 'failed' | 'not_configured' | 'skipped';
         emailError?: string;
     }>;

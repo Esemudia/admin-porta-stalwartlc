@@ -3,7 +3,7 @@ import {
     requestDocumentAlteration,
     type DocumentAlterationActionType,
 } from "../api";
-import { DOCUMENT_CATEGORIES } from "../data";
+import { DOCUMENT_CATEGORIES, normalizeDocumentCategory, getDocumentCategoryMeta } from "../data";
 
 interface DocumentAlterationModalProps {
     doc: any;
@@ -22,11 +22,8 @@ function toDateInputValue(value?: any): string {
     return d.toISOString().slice(0, 10);
 }
 
-function normalizeCategory(category?: string): "Court Processes" | "Exhibits" {
-    const lower = (category || "").toLowerCase();
-    return lower.includes("exhibit") || lower.includes("evidence")
-        ? "Exhibits"
-        : "Court Processes";
+function normalizeCategory(category?: string): string {
+    return normalizeDocumentCategory(category);
 }
 
 export default function DocumentAlterationModal({
@@ -260,11 +257,14 @@ export default function DocumentAlterationModal({
                                         onChange={e => setCategory(e.target.value)}
                                         className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
                                     >
-                                        {DOCUMENT_CATEGORIES.map(cat => (
-                                            <option key={cat} value={cat}>
-                                                {cat === "Court Processes" ? "⚖️ Court Processes" : "📎 Exhibits"}
-                                            </option>
-                                        ))}
+                                        {DOCUMENT_CATEGORIES.map(cat => {
+                                            const meta = getDocumentCategoryMeta(cat);
+                                            return (
+                                                <option key={cat} value={cat}>
+                                                    {meta.icon} {cat}
+                                                </option>
+                                            );
+                                        })}
                                     </select>
                                 </div>
 

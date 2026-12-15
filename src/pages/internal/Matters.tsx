@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { getSession } from "../../auth";
 import { fetchMatters, fetchClients, fetchUsers, createMatter, updateMatter } from "../../api";
 import { COURTS, NIGERIAN_STATES } from "../../data";
+import SendClientUpdateModal from "../../components/SendClientUpdateModal";
+import MoveMatterClientModal from "../../components/MoveMatterClientModal";
 
 export default function Matters() {
     const session = getSession();
@@ -13,9 +15,15 @@ export default function Matters() {
     const [stateFilter, setStateFilter] = useState("all");
     const [matterSpace, setMatterSpace] = useState<"all" | "litigation" | "police_investigations" | "commercial_transactions">("all");
     const [casesList, setCasesList] = useState<any[]>([]);
+    const [rawMatters, setRawMatters] = useState<any[]>([]);
     const [firmLawyers, setFirmLawyers] = useState<any[]>([]);
     const [clientsList, setClientsList] = useState<any[]>([]);
     const [isAdding, setIsAdding] = useState(false);
+    const [updateModalOpen, setUpdateModalOpen] = useState(false);
+    const [updateTargetClient, setUpdateTargetClient] = useState<any | null>(null);
+    const [updateTargetMatterId, setUpdateTargetMatterId] = useState<string>("");
+    const [moveClientTarget, setMoveClientTarget] = useState<any | null>(null);
+    const [toastMsg, setToastMsg] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
     const [newMatter, setNewMatter] = useState({
@@ -31,7 +39,13 @@ export default function Matters() {
         investigationRef: "",
         transactionRef: "",
         transactionValue: "",
-        counterparty: ""
+        counterparty: "",
+        opposingParty: "",
+        opposingCounsel: "",
+        opposingCounselFirm: "",
+        opposingCounselPhone: "",
+        opposingCounselEmail: "",
+        opposingCounselAddress: ""
     });
 
     const isPoliceType = (t?: string) => (t || "").toLowerCase().includes("police") || (t || "").toLowerCase().includes("investigation");
@@ -64,6 +78,7 @@ export default function Matters() {
 
                 const formattedMatters = scopedMatters.map((doc: any) => ({
                     id: doc._id,
+                    clientId: doc.clientId,
                     caseNumber: doc.matterNumber || "SLC/2026/00XX",
                     suitNumber: doc.suitNumber || doc.court?.suitNumber || doc.court?.caseNumber || "",
                     court: doc.courtName || doc.court?.name || "",
@@ -86,6 +101,7 @@ export default function Matters() {
                     nextHearing: 'Pending...'
                 }));
                 setCasesList(formattedMatters);
+                setRawMatters(scopedMatters);
                 setClientsList(c);
                 const lawyers = u.filter((s: any) => s.role === 'lawyer');
                 setFirmLawyers(lawyers);
@@ -117,7 +133,13 @@ export default function Matters() {
             investigationRef: "",
             transactionRef: "",
             transactionValue: "",
-            counterparty: ""
+            counterparty: "",
+            opposingParty: "",
+            opposingCounsel: "",
+            opposingCounselFirm: "",
+            opposingCounselPhone: "",
+            opposingCounselEmail: "",
+            opposingCounselAddress: ""
         }));
         setIsAdding(true);
     };
@@ -158,6 +180,19 @@ export default function Matters() {
                                 caseNumber: newMatter.suitNumber,
                             },
                         }),
+                ...(newMatter.opposingParty.trim() ? { opposingParty: newMatter.opposingParty.trim() } : {}),
+                ...(newMatter.opposingCounsel.trim() || newMatter.opposingCounselFirm.trim() || newMatter.opposingCounselPhone.trim() || newMatter.opposingCounselEmail.trim() || newMatter.opposingCounselAddress.trim()
+                    ? {
+                          opposingCounsel: newMatter.opposingCounsel.trim(),
+                          opposingCounselDetails: {
+                              name: newMatter.opposingCounsel.trim(),
+                              firm: newMatter.opposingCounselFirm.trim(),
+                              phone: newMatter.opposingCounselPhone.trim(),
+                              email: newMatter.opposingCounselEmail.trim(),
+                              address: newMatter.opposingCounselAddress.trim(),
+                          },
+                      }
+                    : {}),
                 assignedLawyerIds: [newMatter.attorney].filter(Boolean)
             });
             window.location.reload(); // Quick refresh to pull joined data
@@ -213,14 +248,86 @@ export default function Matters() {
                     </p>
                 </div>
                 {isAdmin && (
-                    <button
-                        onClick={handleOpenNewMatter}
-                        className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all"
-                    >
-                        + {matterSpace === "police_investigations" ? "New Police Investigation" : matterSpace === "commercial_transactions" ? "New Commercial Transaction" : "New Matter"}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            onClick={() => {
+                                setUpdateTargetClient(null);
+                                setUpdateTargetMatterId("");
+                                setUpdateModalOpen(true);
+                            }}
+                            className="px-4 py-2 border border-[var(--primary)] text-[var(--primary)] bg-[var(--card)] text-sm font-medium rounded shadow-sm hover:bg-[var(--primary)] hover:text-white transition-all flex items-center gap-1.5"
+                        >
+                            <span>📨</span> Send Update
+                        </button>
+                        <button
+                            onClick={handleOpenNewMatter}
+                            className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded shadow-sm hover:brightness-110 transition-all"
+                        >
+                            + {matterSpace === "police_investigations" ? "New Police Investigation" : matterSpace === "commercial_transactions" ? "New Commercial Transaction" : "New Matter"}
+                        </button>
+                    </div>
                 )}
             </div>
+
+            {toastMsg && (
+                <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
+                    <span>✓ {toastMsg}</span>
+                    <button onClick={() => setToastMsg(null)} className="text-xs underline">Dismiss</button>
+                </div>
+            )}
+
+            {/* Move Matter to Another Client Modal */}
+            {moveClientTarget && (
+                <MoveMatterClientModal
+                    matter={{
+                        id: (moveClientTarget._id || moveClientTarget.id || "").toString(),
+                        title: moveClientTarget.title,
+                        matterNumber: moveClientTarget.caseNumber || moveClientTarget.matterNumber,
+                        clientId: (moveClientTarget.clientId?._id || moveClientTarget.clientId || "").toString(),
+                        clientName: moveClientTarget.clientName,
+                    }}
+                    clients={clientsList}
+                    onClose={() => setMoveClientTarget(null)}
+                    onMoved={(res) => {
+                        const targetId = (moveClientTarget._id || moveClientTarget.id || "").toString();
+                        setCasesList(prev =>
+                            prev.map(item =>
+                                (item._id || item.id)?.toString() === targetId
+                                    ? { ...item, clientId: res.newClientId, clientName: res.newClientName }
+                                    : item,
+                            ),
+                        );
+                        setRawMatters(prev =>
+                            prev.map(item =>
+                                (item._id || item.id)?.toString() === targetId
+                                    ? { ...item, clientId: res.newClientId }
+                                    : item,
+                            ),
+                        );
+                        setToastMsg(res.message);
+                        setTimeout(() => setToastMsg(null), 6000);
+                    }}
+                />
+            )}
+
+            {/* Send Client Update (Message + Email) Modal */}
+            {updateModalOpen && (
+                <SendClientUpdateModal
+                    clients={clientsList}
+                    initialClient={updateTargetClient}
+                    initialMatters={rawMatters}
+                    initialMatterId={updateTargetMatterId}
+                    onClose={() => {
+                        setUpdateModalOpen(false);
+                        setUpdateTargetClient(null);
+                        setUpdateTargetMatterId("");
+                    }}
+                    onSent={(res) => {
+                        setToastMsg(res.message);
+                        setTimeout(() => setToastMsg(null), 6000);
+                    }}
+                />
+            )}
 
             {/* Dedicated Matter Spaces: All | Litigation & General | Police Investigations | Commercial Transactions */}
             <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-3">
@@ -472,6 +579,62 @@ export default function Matters() {
                                 </div>
                             )}
 
+                            {/* Optional Opposing Party & Counsel Details */}
+                            <div className="p-3 bg-[var(--muted)]/30 rounded-lg border border-[var(--border)] space-y-3">
+                                <div className="text-xs font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                                    <span>⚖️</span> Opposing Party &amp; Counsel (Optional)
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Party</label>
+                                        <input
+                                            value={newMatter.opposingParty}
+                                            onChange={e => setNewMatter({ ...newMatter, opposingParty: e.target.value })}
+                                            placeholder="e.g. First Continental Bank"
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Opposing Counsel Name</label>
+                                        <input
+                                            value={newMatter.opposingCounsel}
+                                            onChange={e => setNewMatter({ ...newMatter, opposingCounsel: e.target.value })}
+                                            placeholder="e.g. Chief A. O. Adeyemi, SAN"
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Law Firm / Chambers</label>
+                                        <input
+                                            value={newMatter.opposingCounselFirm}
+                                            onChange={e => setNewMatter({ ...newMatter, opposingCounselFirm: e.target.value })}
+                                            placeholder="e.g. Adeyemi & Co. Chambers"
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Counsel Phone / Email</label>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <input
+                                                value={newMatter.opposingCounselPhone}
+                                                onChange={e => setNewMatter({ ...newMatter, opposingCounselPhone: e.target.value })}
+                                                placeholder="Phone"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs outline-none focus:border-[var(--primary)]"
+                                            />
+                                            <input
+                                                type="email"
+                                                value={newMatter.opposingCounselEmail}
+                                                onChange={e => setNewMatter({ ...newMatter, opposingCounselEmail: e.target.value })}
+                                                placeholder="Email"
+                                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 text-xs outline-none focus:border-[var(--primary)]"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             {isAdmin && (
                                 <div>
                                     <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Assign Lawyer</label>
@@ -604,7 +767,19 @@ export default function Matters() {
                                         )}
                                     </div>
                                 </div>
-                                <div className="col-span-1 text-[var(--muted-foreground)] truncate">{c.clientName}</div>
+                                <div className="col-span-1 min-w-0">
+                                    <div className="text-[var(--muted-foreground)] truncate" title={c.clientName}>{c.clientName}</div>
+                                    {isAdmin && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setMoveClientTarget(c)}
+                                            className="mt-1 text-[10px] text-sky-600 dark:text-sky-400 hover:underline font-medium"
+                                            title="Move this matter to a different client"
+                                        >
+                                            🔄 Move Client
+                                        </button>
+                                    )}
+                                </div>
 
                                 {/* Assign / Revoke block */}
                                 <div className="col-span-1">
@@ -641,7 +816,25 @@ export default function Matters() {
                                 <div className="col-span-1 font-mono text-xs text-[var(--muted-foreground)]">
                                     {c.nextHearing || "None"}
                                 </div>
-                                <div className="text-right space-x-2 text-xs flex justify-end items-center">
+                                <div className="text-right gap-1.5 text-xs flex flex-wrap justify-end items-center">
+                                    {isAdmin && (
+                                        <button
+                                            onClick={() => {
+                                                const matchedClient = clientsList.find(
+                                                    (cl: any) =>
+                                                        (cl._id || cl.id)?.toString() ===
+                                                        (c.clientId?._id || c.clientId)?.toString(),
+                                                ) || null;
+                                                setUpdateTargetClient(matchedClient);
+                                                setUpdateTargetMatterId((c._id || c.id || "").toString());
+                                                setUpdateModalOpen(true);
+                                            }}
+                                            className="px-2 py-1 border border-[var(--accent)]/60 text-[var(--primary)] dark:text-[var(--accent)] hover:bg-[var(--accent)]/15 rounded transition-colors flex items-center gap-1"
+                                            title="Send in-app message and email update to this matter's client"
+                                        >
+                                            <span>📨</span> Update
+                                        </button>
+                                    )}
                                     {isAdmin && (
                                         c.status !== 'archived' ? (
                                             <button

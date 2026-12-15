@@ -35,11 +35,21 @@ export default function ClientPortal() {
             email: session?.email || undefined,
           }).catch(() => [])
         ]);
-        // Filter by mock client ID or simply show all for MVP demonstration
-        setCases(m);
-        setDocuments(d);
+        // Exclude archived matters from client portal views
+        const visibleMatters = (Array.isArray(m) ? m : []).filter(
+          (item: any) => String(item?.status || "").trim().toLowerCase() !== "archived"
+        );
+        const archivedIds = new Set(
+          (Array.isArray(m) ? m : [])
+            .filter((item: any) => String(item?.status || "").trim().toLowerCase() === "archived")
+            .map((item: any) => String(item._id))
+        );
+        setCases(visibleMatters);
+        setDocuments(
+          (Array.isArray(d) ? d : []).filter((doc: any) => !doc.matterId || !archivedIds.has(String(doc.matterId)))
+        );
         setMessages(Array.isArray(comms) ? comms : []);
-        if (m.length > 0) setUploadCaseId(m[0]._id);
+        if (visibleMatters.length > 0) setUploadCaseId(visibleMatters[0]._id);
       } catch (e) { console.error(e); } finally { setLoading(false); }
     }
     loadData();

@@ -6,6 +6,10 @@ import path from 'node:path';
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    target: ['es2020', 'safari14', 'chrome87', 'firefox78', 'edge88'],
+    cssTarget: ['safari14', 'chrome87', 'firefox78', 'edge88'],
+  },
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

@@ -124,6 +124,9 @@ export default function Calendar() {
         if (t.includes("meeting") || t.includes("consultation") || t.includes("conference")) {
             return { label: "Counsel Conference", bg: "rgba(59, 130, 246, 0.12)", text: "#3b82f6", icon: "💬", border: "#3b82f6" };
         }
+        if (t.includes("follow_up") || t.includes("followup") || t.includes("follow-up")) {
+            return { label: "Follow-Up Action", bg: "rgba(16, 185, 129, 0.14)", text: "#059669", icon: "🎯", border: "#10b981" };
+        }
         if (t.includes("deposition")) {
             return { label: "Deposition", bg: "rgba(168, 85, 247, 0.12)", text: "#a855f7", icon: "📑", border: "#a855f7" };
         }
@@ -342,7 +345,7 @@ export default function Calendar() {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
     };
 
     const monthNames = [

@@ -4,6 +4,7 @@ import {
     fetchDocuments,
     fetchMatters,
     uploadDocument,
+    updateDocumentCategory,
     fetchDocumentAlterationRequests,
     approveDocumentAlteration,
     rejectDocumentAlteration,
@@ -15,7 +16,7 @@ import { getSession } from "../../auth";
 import PdfViewer from "../../components/PdfViewer";
 import DocxViewer from "../../components/DocxViewer";
 import DocumentAlterationModal from "../../components/DocumentAlterationModal";
-import { DOCUMENT_CATEGORIES } from "../../data";
+import { DOCUMENT_CATEGORIES, normalizeDocumentCategory, getDocumentCategoryMeta, type DocumentCategory } from "../../data";
 
 export default function Documents() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -29,7 +30,7 @@ export default function Documents() {
     const [requestFilter, setRequestFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
 
     const [searchTerm, setSearchTerm] = useState("");
-    const [categoryFilter, setCategoryFilter] = useState<"all" | "Court Processes" | "Exhibits">("all");
+    const [categoryFilter, setCategoryFilter] = useState<"all" | DocumentCategory>("all");
     const [docsList, setDocsList] = useState<any[]>([]);
     const [mattersList, setMattersList] = useState<any[]>([]);
     const [alterationRequests, setAlterationRequests] = useState<DocumentAlterationRequestItem[]>([]);
@@ -38,6 +39,7 @@ export default function Documents() {
     const [uploadError, setUploadError] = useState("");
     const [loading, setLoading] = useState(true);
     const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+    const [updatingCategoryDocId, setUpdatingCategoryDocId] = useState<string | null>(null);
 
     const [newDoc, setNewDoc] = useState({ name: "", caseId: "", type: "Court Processes", filingdate: "" });
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -54,6 +56,32 @@ export default function Documents() {
     const showToast = (text: string, type: "success" | "error" = "success") => {
         setActionMsg({ text, type });
         setTimeout(() => setActionMsg(null), 4500);
+    };
+
+    const handleDirectCategoryChange = async (doc: any, nextCategory: DocumentCategory) => {
+        const docId = (doc._id || doc.id)?.toString();
+        if (!docId || normalizeDocumentCategory(doc.category) === nextCategory) return;
+        setUpdatingCategoryDocId(docId);
+        try {
+            const res = await updateDocumentCategory(docId, nextCategory);
+            if (res?.requiresApproval === false && res?.document) {
+                setDocsList(prev =>
+                    prev.map(item =>
+                        (item._id || item.id)?.toString() === docId
+                            ? { ...item, category: nextCategory }
+                            : item,
+                    ),
+                );
+                showToast(res.message || `Updated "${doc.name}" category to ${nextCategory}.`);
+            } else {
+                showToast(res?.message || `Category change request submitted for Admin approval.`);
+                await loadAll();
+            }
+        } catch (err: any) {
+            showToast(err.message || "Failed to update document category.", "error");
+        } finally {
+            setUpdatingCategoryDocId(null);
+        }
     };
 
     const loadAll = useCallback(async () => {
@@ -226,12 +254,8 @@ export default function Documents() {
         return matterId;
     };
 
-    const getNormalizedCategory = (category?: string): "Court Processes" | "Exhibits" => {
-        const lower = (category || "").toLowerCase();
-        if (lower.includes("exhibit") || lower.includes("evidence")) {
-            return "Exhibits";
-        }
-        return "Court Processes";
+    const getNormalizedCategory = (category?: string): DocumentCategory => {
+        return normalizeDocumentCategory(category);
     };
 
     const getRawFilingDate = (doc: any): string => {
@@ -510,11 +534,14 @@ export default function Documents() {
                                     onChange={e => setNewDoc({ ...newDoc, type: e.target.value })}
                                     className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
                                 >
-                                    {DOCUMENT_CATEGORIES.map(cat => (
-                                        <option key={cat} value={cat}>
-                                            {cat === "Court Processes" ? "⚖️ Court Processes" : "📎 Exhibits"}
-                                        </option>
-                                    ))}
+                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                        const meta = getDocumentCategoryMeta(cat);
+                                        return (
+                                            <option key={cat} value={cat}>
+                                                {meta.icon} {cat}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                             </div>
 
@@ -629,39 +656,32 @@ export default function Documents() {
                                 onChange={e => setSearchTerm(e.target.value)}
                             />
                         </div>
-                        <div className="flex items-center gap-1.5 p-1 bg-[var(--card)] border border-[var(--border)] rounded-lg shrink-0">
-                            <button
-                                onClick={() => setCategoryFilter("all")}
-                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors ${
-                                    categoryFilter === "all"
-                                        ? "bg-[var(--primary)] text-white shadow-sm"
-                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                                }`}
+                        <div className="flex items-center gap-2 shrink-0">
+                            <select
+                                value={categoryFilter}
+                                onChange={e => setCategoryFilter(e.target.value as "all" | DocumentCategory)}
+                                className="bg-[var(--card)] border border-[var(--border)] rounded-md px-3 py-2 text-xs font-medium text-[var(--foreground)] outline-none focus:border-[var(--primary)] cursor-pointer min-w-[200px]"
                             >
-                                All ({docsList.length})
-                            </button>
-                            <button
-                                onClick={() => setCategoryFilter("Court Processes")}
-                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
-                                    categoryFilter === "Court Processes"
-                                        ? "bg-blue-600 text-white shadow-sm"
-                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                                }`}
-                            >
-                                <span>⚖️</span> Court Processes (
-                                {docsList.filter(d => getNormalizedCategory(d.category) === "Court Processes").length})
-                            </button>
-                            <button
-                                onClick={() => setCategoryFilter("Exhibits")}
-                                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors flex items-center gap-1.5 ${
-                                    categoryFilter === "Exhibits"
-                                        ? "bg-amber-600 text-white shadow-sm"
-                                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                                }`}
-                            >
-                                <span>📎</span> Exhibits (
-                                {docsList.filter(d => getNormalizedCategory(d.category) === "Exhibits").length})
-                            </button>
+                                <option value="all">All Categories ({docsList.length})</option>
+                                {DOCUMENT_CATEGORIES.map(cat => {
+                                    const meta = getDocumentCategoryMeta(cat);
+                                    const count = docsList.filter(d => getNormalizedCategory(d.category) === cat).length;
+                                    return (
+                                        <option key={cat} value={cat}>
+                                            {meta.icon} {cat} ({count})
+                                        </option>
+                                    );
+                                })}
+                            </select>
+                            {categoryFilter !== "all" && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCategoryFilter("all")}
+                                    className="px-2.5 py-2 text-xs border border-[var(--border)] rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]"
+                                >
+                                    Clear
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -701,8 +721,7 @@ export default function Documents() {
                                             </tr>
                                         ) : (
                                             filteredDocs.map((d: any) => {
-                                                const normalizedCategory = getNormalizedCategory(d.category);
-                                                const isCourtProcess = normalizedCategory === "Court Processes";
+                                                const catMeta = getDocumentCategoryMeta(d.category);
                                                 const matterDisplay = getMatterDisplayName(d.matterId);
                                                 const rawFilingDate = getRawFilingDate(d);
                                                 const formattedDate = formatFilingDate(rawFilingDate);
@@ -716,13 +735,9 @@ export default function Documents() {
                                                         <td className="py-3.5 px-4 max-w-[300px]">
                                                             <div className="flex items-center gap-3 min-w-0">
                                                                 <span
-                                                                    className={`w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 border ${
-                                                                        isCourtProcess
-                                                                            ? "bg-blue-500/10 border-blue-500/20"
-                                                                            : "bg-amber-500/10 border-amber-500/20"
-                                                                    }`}
+                                                                    className={`w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 border ${catMeta.iconBoxClass}`}
                                                                 >
-                                                                    {isCourtProcess ? "⚖️" : "📎"}
+                                                                    {catMeta.icon}
                                                                 </span>
                                                                 <div className="min-w-0">
                                                                     <div
@@ -764,16 +779,41 @@ export default function Documents() {
                                                         </td>
 
                                                         <td className="py-3.5 px-4 whitespace-nowrap">
-                                                            <span
-                                                                className={`text-xs px-2.5 py-1 rounded-full font-medium border inline-flex items-center gap-1.5 ${
-                                                                    isCourtProcess
-                                                                        ? "bg-blue-500/10 text-blue-600 border-blue-500/30"
-                                                                        : "bg-amber-500/10 text-amber-600 border-amber-500/30"
-                                                                }`}
-                                                            >
-                                                                <span>{isCourtProcess ? "⚖️" : "📎"}</span>
-                                                                {normalizedCategory}
-                                                            </span>
+                                                            {isAdmin ? (
+                                                                <select
+                                                                    aria-label={`Change category for ${d.name}`}
+                                                                    value={catMeta.label}
+                                                                    disabled={updatingCategoryDocId === (d._id || d.id)?.toString()}
+                                                                    onChange={e =>
+                                                                        handleDirectCategoryChange(
+                                                                            d,
+                                                                            e.target.value as DocumentCategory,
+                                                                        )
+                                                                    }
+                                                                    className={`text-xs px-2.5 py-1 rounded-full font-medium border outline-none cursor-pointer transition-all disabled:opacity-60 ${catMeta.badgeClass}`}
+                                                                    title="Click to re-categorize this document"
+                                                                >
+                                                                    {DOCUMENT_CATEGORIES.map(cat => {
+                                                                        const meta = getDocumentCategoryMeta(cat);
+                                                                        return (
+                                                                            <option
+                                                                                key={cat}
+                                                                                value={cat}
+                                                                                className="bg-[var(--card)] text-[var(--foreground)]"
+                                                                            >
+                                                                                {meta.icon} {cat}
+                                                                            </option>
+                                                                        );
+                                                                    })}
+                                                                </select>
+                                                            ) : (
+                                                                <span
+                                                                    className={`text-xs px-2.5 py-1 rounded-full font-medium border inline-flex items-center gap-1.5 ${catMeta.badgeClass}`}
+                                                                >
+                                                                    <span>{catMeta.icon}</span>
+                                                                    {catMeta.label}
+                                                                </span>
+                                                            )}
                                                         </td>
 
                                                         <td className="py-3.5 px-4 whitespace-nowrap">

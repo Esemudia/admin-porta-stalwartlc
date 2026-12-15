@@ -1847,13 +1847,13 @@ export default function Billing() {
                             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-4 border-t border-slate-200 text-xs text-slate-500">
                                 <div>
                                     <p className="italic">Thank you for retaining Stalwart Law Consult.</p>
-                                    <p className="text-[10px] text-slate-400">Questions? Contact accounts@stalwartlaw.com</p>
+                                    <p className="text-[10px] text-slate-400">Issued By: Stalwart Law Consult · accounts@stalwartlaw.com</p>
                                 </div>
                                 <div className="sm:text-right">
                                     <div className="font-serif italic font-bold text-slate-800 text-sm mb-1">
                                         Stalwart Law Consult
                                     </div>
-                                    <div className="text-[10px] font-mono text-slate-400">Authorized Finance Partner</div>
+                                    <div className="text-[10px] font-mono text-slate-400">Accounts &amp; Finance</div>
                                 </div>
                             </div>
 
