@@ -1,6 +1,6 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, fetchUsers, fetchCommunications, updateMatter, deleteMatter, fetchDocuments, uploadDocument, updateDocumentCategory, bulkUpdateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
+import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, fetchUsers, fetchCommunications, updateClientInstructionStatus, updateMatter, deleteMatter, fetchDocuments, uploadDocument, updateDocumentCategory, bulkUpdateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
 import { getSession } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
@@ -19,6 +19,9 @@ export default function MatterWorkspace() {
     const [clientsList, setClientsList] = useState<any[]>([]);
     const [staffUsers, setStaffUsers] = useState<any[]>([]);
     const [updatesList, setUpdatesList] = useState<any[]>([]);
+    const [replyingInstructionId, setReplyingInstructionId] = useState<string | null>(null);
+    const [instructionReplyText, setInstructionReplyText] = useState<string>("");
+    const [updatingInstructionId, setUpdatingInstructionId] = useState<string | null>(null);
     const [isSendingUpdate, setIsSendingUpdate] = useState(false);
     const [isMovingClient, setIsMovingClient] = useState(false);
     const [isDeletingCase, setIsDeletingCase] = useState(false);
@@ -105,6 +108,33 @@ export default function MatterWorkspace() {
             docIds.has(r.documentId?.toString())
         );
         setDocAlterationRequests(matterReqs);
+    };
+
+    const handleInstructionStatusChange = async (
+        instructionId: string,
+        requestStatus: 'pending' | 'acknowledged' | 'in_progress' | 'completed',
+        adminResponse?: string,
+    ) => {
+        setUpdatingInstructionId(instructionId);
+        try {
+            const updated = await updateClientInstructionStatus(instructionId, {
+                requestStatus,
+                ...(adminResponse !== undefined ? { adminResponse } : {}),
+            });
+            setUpdatesList(prev =>
+                prev.map(u => ((u._id || u.id)?.toString() === instructionId ? { ...u, ...(updated || { requestStatus, adminResponse }) } : u)),
+            );
+            if (replyingInstructionId === instructionId) {
+                setReplyingInstructionId(null);
+                setInstructionReplyText("");
+            }
+            setUpdateToast(`Client instruction marked as ${requestStatus.replace("_", " ")}.`);
+            setTimeout(() => setUpdateToast(null), 5000);
+        } catch (err: any) {
+            alert(err.message || "Failed to update client instruction status.");
+        } finally {
+            setUpdatingInstructionId(null);
+        }
     };
 
     const reloadMatterUpdatesAndEvents = async (targetMatter?: any) => {
@@ -722,13 +752,29 @@ export default function MatterWorkspace() {
                         </div>
                     ) : (
                         <div className="divide-y divide-[var(--border)]">
-                            {updatesList.map((u: any) => (
-                                <div key={u._id || u.id} className="p-6 space-y-3 hover:bg-[var(--muted)]/20 transition-colors">
+                            {updatesList.map((u: any) => {
+                                const uid = (u._id || u.id)?.toString();
+                                const isClientInstruction = u.category === 'client_instruction';
+                                const reqStatus = (u.requestStatus || 'pending').toLowerCase();
+                                return (
+                                <div key={uid} className={`p-6 space-y-3 transition-colors ${isClientInstruction ? "bg-blue-500/5 border-l-4 border-l-blue-500" : "hover:bg-[var(--muted)]/20"}`}>
                                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                                         <div>
-                                            <h3 className="font-semibold text-base text-[var(--foreground)]">
-                                                {u.subject || "Official Matter Update"}
-                                            </h3>
+                                            <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                {isClientInstruction && (
+                                                    <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
+                                                        📝 Client {String(u.requestType || "instruction").replace(/_/g, " ")}
+                                                    </span>
+                                                )}
+                                                {isClientInstruction && u.priority === "urgent" && (
+                                                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
+                                                        URGENT
+                                                    </span>
+                                                )}
+                                                <h3 className="font-semibold text-base text-[var(--foreground)]">
+                                                    {u.subject || "Official Matter Update"}
+                                                </h3>
+                                            </div>
                                             <div className="text-xs text-[var(--muted-foreground)] mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                                                 <span>From: <strong className="text-[var(--foreground)]">{u.senderName || u.from || "Administration"}</strong></span>
                                                 {u.recipientName || u.to ? (
@@ -738,9 +784,23 @@ export default function MatterWorkspace() {
                                             </div>
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium">
-                                                💬 Portal
-                                            </span>
+                                            {isClientInstruction ? (
+                                                <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold capitalize ${
+                                                    reqStatus === 'completed'
+                                                        ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30"
+                                                        : reqStatus === 'in_progress'
+                                                          ? "bg-blue-500/15 text-blue-600 border-blue-500/30"
+                                                          : reqStatus === 'acknowledged'
+                                                            ? "bg-violet-500/15 text-violet-600 border-violet-500/30"
+                                                            : "bg-amber-500/15 text-amber-600 border-amber-500/30"
+                                                }`}>
+                                                    {reqStatus.replace(/_/g, " ")}
+                                                </span>
+                                            ) : (
+                                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium">
+                                                    💬 Portal
+                                                </span>
+                                            )}
                                             {u.emailStatus === 'sent' && (
                                                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-medium">
                                                     📧 Emailed
@@ -752,6 +812,72 @@ export default function MatterWorkspace() {
                                     <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-md p-4">
                                         {u.body || u.message}
                                     </div>
+
+                                    {isClientInstruction && u.adminResponse && (
+                                        <div className="p-3.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-sm">
+                                            <div className="text-[11px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+                                                ✓ Firm Response ({u.respondedBy || "Counsel"})
+                                            </div>
+                                            <div className="text-[var(--foreground)] whitespace-pre-wrap">{u.adminResponse}</div>
+                                        </div>
+                                    )}
+
+                                    {isClientInstruction && (
+                                        <div className="pt-2 space-y-2">
+                                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                {(['acknowledged', 'in_progress', 'completed'] as const).map(st => (
+                                                    <button
+                                                        key={st}
+                                                        type="button"
+                                                        disabled={updatingInstructionId === uid || reqStatus === st}
+                                                        onClick={() => handleInstructionStatusChange(uid, st)}
+                                                        className={`px-2.5 py-1 rounded border font-medium capitalize transition-colors disabled:opacity-50 ${
+                                                            reqStatus === st
+                                                                ? "bg-[var(--primary)] text-white border-[var(--primary)]"
+                                                                : "bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]"
+                                                        }`}
+                                                    >
+                                                        Mark {st.replace(/_/g, " ")}
+                                                    </button>
+                                                ))}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setReplyingInstructionId(replyingInstructionId === uid ? null : uid);
+                                                        setInstructionReplyText(u.adminResponse || "");
+                                                    }}
+                                                    className="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white font-medium transition-colors"
+                                                >
+                                                    💬 {u.adminResponse ? "Edit Response" : "Respond to Client"}
+                                                </button>
+                                            </div>
+                                            {replyingInstructionId === uid && (
+                                                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                                                    <input
+                                                        type="text"
+                                                        value={instructionReplyText}
+                                                        onChange={e => setInstructionReplyText(e.target.value)}
+                                                        placeholder="Write a response visible to the client on their portal..."
+                                                        className="flex-1 bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        disabled={updatingInstructionId === uid || !instructionReplyText.trim()}
+                                                        onClick={() =>
+                                                            handleInstructionStatusChange(
+                                                                uid,
+                                                                reqStatus === 'completed' ? 'completed' : 'acknowledged',
+                                                                instructionReplyText.trim(),
+                                                            )
+                                                        }
+                                                        className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs font-semibold rounded hover:brightness-110 disabled:opacity-50 shrink-0"
+                                                    >
+                                                        Save Response
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {(u.nextStep || u.followUpDate) && (
                                         <div className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-[var(--accent)] space-y-2">
@@ -782,7 +908,8 @@ export default function MatterWorkspace() {
                                         </div>
                                     )}
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>

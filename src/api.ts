@@ -681,6 +681,41 @@ export async function fetchCommunications(params?: any) {
     return res.json();
 }
 
+export async function fetchClientInstructions(params?: { matterId?: string; clientId?: string; requestStatus?: string }) {
+    const cleanParams: Record<string, string> = {};
+    if (params) {
+        Object.entries(params).forEach(([k, v]) => {
+            if (v !== undefined && v !== null && v !== '') {
+                cleanParams[k] = String(v);
+            }
+        });
+    }
+    const queryStr = Object.keys(cleanParams).length > 0 ? '?' + new URLSearchParams(cleanParams).toString() : '';
+    const res = await fetch(`${API_BASE}/communications/client-instructions${queryStr}`, { headers: getAuthHeaders() });
+    if (!res.ok) return [];
+    return res.json();
+}
+
+export async function updateClientInstructionStatus(
+    id: string,
+    payload: { requestStatus: 'pending' | 'acknowledged' | 'in_progress' | 'completed'; adminResponse?: string },
+) {
+    const session = getSession();
+    const res = await fetch(`${API_BASE}/communications/client-instructions/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+            ...payload,
+            respondedBy: session?.name || 'Counsel / Administration',
+        }),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to update client instruction');
+    }
+    return res.json();
+}
+
 export interface ClientUpdatePayload {
     clientId?: string;
     clientIds?: string[] | 'all';

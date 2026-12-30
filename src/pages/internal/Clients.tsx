@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { fetchClients, createClient, updateClient } from "../../api";
 import { getSession } from "../../auth";
+import { NIGERIAN_STATES } from "../../data";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 
 export default function ClientList() {
@@ -26,6 +27,10 @@ export default function ClientList() {
         companyName: "",
         email: "",
         phone: "",
+        street: "",
+        city: "",
+        state: "",
+        country: "Nigeria",
         repName: "",
         repEmail: "",
         repPhone: "",
@@ -43,6 +48,10 @@ export default function ClientList() {
         companyName: "",
         email: "",
         phone: "",
+        street: "",
+        city: "",
+        state: "",
+        country: "Nigeria",
         status: "active",
         notes: "",
         repName: "",
@@ -60,6 +69,10 @@ export default function ClientList() {
             companyName: c.companyName || "",
             email: c.email || "",
             phone: c.phone || "",
+            street: c.address?.street || "",
+            city: c.address?.city || "",
+            state: c.address?.state || "",
+            country: c.address?.country || "Nigeria",
             status: c.status || "active",
             notes: c.notes || "",
             repName: c.representative?.name || "",
@@ -82,7 +95,13 @@ export default function ClientList() {
                 email: editFormData.email,
                 phone: editFormData.phone,
                 status: editFormData.status,
-                notes: editFormData.notes
+                notes: editFormData.notes,
+                address: {
+                    street: editFormData.street.trim(),
+                    city: editFormData.city.trim(),
+                    state: editFormData.state.trim(),
+                    country: editFormData.country.trim()
+                }
             };
 
             if (editFormData.type === 'corporate') {
@@ -139,7 +158,13 @@ export default function ClientList() {
                 clientNumber: `SLC-CL-00${clientsList.length + 10}`,
                 type: formData.type.toLowerCase(),
                 email: formData.email,
-                phone: formData.phone
+                phone: formData.phone,
+                address: {
+                    street: formData.street.trim(),
+                    city: formData.city.trim(),
+                    state: formData.state.trim(),
+                    country: formData.country.trim() || "Nigeria"
+                }
             };
 
             if (formData.type === 'corporate') {
@@ -276,6 +301,53 @@ export default function ClientList() {
                                 </div>
                             </div>
 
+                            <div className="pt-3 border-t border-[var(--border)] space-y-3">
+                                <h3 className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wider">Physical Address</h3>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Street / Office Address *</label>
+                                    <input
+                                        required
+                                        value={formData.street}
+                                        onChange={e => setFormData({ ...formData, street: e.target.value })}
+                                        placeholder="e.g. 29 Bende Street, Old Port Harcourt Township"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">City</label>
+                                        <input
+                                            value={formData.city}
+                                            onChange={e => setFormData({ ...formData, city: e.target.value })}
+                                            placeholder="e.g. Port Harcourt"
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State</label>
+                                        <select
+                                            value={formData.state}
+                                            onChange={e => setFormData({ ...formData, state: e.target.value })}
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        >
+                                            <option value="">Select State...</option>
+                                            {NIGERIAN_STATES.map(st => (
+                                                <option key={st} value={st}>{st}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Country</label>
+                                        <input
+                                            value={formData.country}
+                                            onChange={e => setFormData({ ...formData, country: e.target.value })}
+                                            placeholder="Nigeria"
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)]"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
                             {formData.type === 'corporate' && (
                                 <div className="mt-6 pt-4 border-t border-[var(--border)] space-y-4">
                                     <h3 className="text-sm font-semibold text-[var(--primary)]">Representative Details</h3>
@@ -376,6 +448,50 @@ export default function ClientList() {
                                 </div>
                             </div>
 
+                            <div className="pt-3 border-t border-[var(--border)] space-y-3">
+                                <h3 className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wider">Physical Address</h3>
+                                <div>
+                                    <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Street / Office Address</label>
+                                    <input
+                                        value={editFormData.street}
+                                        onChange={e => setEditFormData({ ...editFormData, street: e.target.value })}
+                                        placeholder="e.g. 29 Bende Street, Old Port Harcourt Township"
+                                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">City</label>
+                                        <input
+                                            value={editFormData.city}
+                                            onChange={e => setEditFormData({ ...editFormData, city: e.target.value })}
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">State</label>
+                                        <select
+                                            value={editFormData.state}
+                                            onChange={e => setEditFormData({ ...editFormData, state: e.target.value })}
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        >
+                                            <option value="">Select State...</option>
+                                            {NIGERIAN_STATES.map(st => (
+                                                <option key={st} value={st}>{st}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Country</label>
+                                        <input
+                                            value={editFormData.country}
+                                            onChange={e => setEditFormData({ ...editFormData, country: e.target.value })}
+                                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded px-3 py-2 text-sm outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
                             {editFormData.type === 'corporate' && (
                                 <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-4">
                                     <h3 className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wider">Representative Details</h3>
@@ -456,6 +572,11 @@ export default function ClientList() {
                                 <div className="min-w-0 pr-4">
                                     <div className="text-[var(--foreground)] truncate" title={c.email}>{c.email}</div>
                                     <div className="text-xs text-[var(--muted-foreground)] truncate mt-0.5 font-mono">{c.phone || 'No phone'}</div>
+                                    {c.address && (c.address.street || c.address.city || c.address.state) && (
+                                        <div className="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5" title={[c.address.street, c.address.city, c.address.state, c.address.country].filter(Boolean).join(', ')}>
+                                            📍 {[c.address.street, c.address.city, c.address.state].filter(Boolean).join(', ')}
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="font-mono text-xs text-[var(--muted-foreground)]">{c.clientNumber}</div>
                                 <div className="text-right flex items-center justify-end gap-3 text-xs">
