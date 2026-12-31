@@ -8,6 +8,7 @@ import {
     fetchCommunications,
     fetchEntities,
     createEntity,
+    updateEntity,
     fetchObligations,
     fetchBoardMeetings,
     fetchStatutoryRegisters,
@@ -43,7 +44,19 @@ export default function ClientProfile() {
     const [corpRisks, setCorpRisks] = useState<any[]>([]);
     const [activeCorpTab, setActiveCorpTab] = useState<CorporateTabKey>("overview");
     const [showNewEntity, setShowNewEntity] = useState(false);
-    const [newEntity, setNewEntity] = useState({ name: "", rcNumber: "", entityType: "Subsidiary", fye: "31 December" });
+    const [newEntity, setNewEntity] = useState({
+        name: "",
+        rcNumber: "",
+        entityType: "Subsidiary",
+        fye: "31 December",
+        parentEntityId: "",
+        auditorName: "",
+        constitutionDocUrl: "",
+        boardQuorum: 2,
+        committeeQuorum: 2,
+        noticePeriodDays: 14,
+        approvalAuthorityNotes: "",
+    });
     const [updatesList, setUpdatesList] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
@@ -712,9 +725,36 @@ export default function ClientProfile() {
                         onSubmit={async (e) => {
                             e.preventDefault();
                             if (!id || !newEntity.name.trim()) return;
-                            const created = await createEntity({ ...newEntity, clientId: id });
+                            const created = await createEntity({
+                                name: newEntity.name,
+                                rcNumber: newEntity.rcNumber,
+                                entityType: newEntity.entityType,
+                                fye: newEntity.fye,
+                                parentEntityId: newEntity.parentEntityId || undefined,
+                                auditorName: newEntity.auditorName || undefined,
+                                constitutionDocUrl: newEntity.constitutionDocUrl || undefined,
+                                governanceRules: {
+                                    boardQuorum: Number(newEntity.boardQuorum) || 2,
+                                    committeeQuorum: Number(newEntity.committeeQuorum) || 2,
+                                    noticePeriodDays: Number(newEntity.noticePeriodDays) || 14,
+                                    approvalAuthorityNotes: newEntity.approvalAuthorityNotes || undefined,
+                                },
+                                clientId: id,
+                            });
                             setEntities(prev => [...prev, created]);
-                            setNewEntity({ name: "", rcNumber: "", entityType: "Subsidiary", fye: "31 December" });
+                            setNewEntity({
+                                name: "",
+                                rcNumber: "",
+                                entityType: "Subsidiary",
+                                fye: "31 December",
+                                parentEntityId: "",
+                                auditorName: "",
+                                constitutionDocUrl: "",
+                                boardQuorum: 2,
+                                committeeQuorum: 2,
+                                noticePeriodDays: 14,
+                                approvalAuthorityNotes: "",
+                            });
                             setShowNewEntity(false);
                         }}
                         className="p-6 border-b border-[var(--border)] bg-[var(--muted)]/30 grid grid-cols-1 md:grid-cols-4 gap-3"
@@ -742,6 +782,38 @@ export default function ClientProfile() {
                             <option value="SPV / Joint Venture">SPV / Joint Venture</option>
                             <option value="Asset / Project">Asset / Project</option>
                         </select>
+                        <select
+                            value={newEntity.parentEntityId}
+                            onChange={e => setNewEntity({ ...newEntity, parentEntityId: e.target.value })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        >
+                            <option value="">Top-Level / No Parent Entity</option>
+                            {entities.map((ent: any) => (
+                                <option key={ent._id} value={ent._id}>Parent: {ent.name}</option>
+                            ))}
+                        </select>
+                        <input
+                            placeholder="Auditor Name (Optional)"
+                            value={newEntity.auditorName}
+                            onChange={e => setNewEntity({ ...newEntity, auditorName: e.target.value })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        />
+                        <input
+                            type="number"
+                            min={1}
+                            placeholder="Board Quorum"
+                            value={newEntity.boardQuorum}
+                            onChange={e => setNewEntity({ ...newEntity, boardQuorum: Number(e.target.value) })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        />
+                        <input
+                            type="number"
+                            min={1}
+                            placeholder="Notice Days"
+                            value={newEntity.noticePeriodDays}
+                            onChange={e => setNewEntity({ ...newEntity, noticePeriodDays: Number(e.target.value) })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        />
                         <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded">
                             Save Entity
                         </button>
@@ -754,20 +826,53 @@ export default function ClientProfile() {
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-0">
-                        {entities.map((ent: any) => (
-                            <div key={ent._id} className="border-b border-r border-[var(--border)] p-5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-mono text-[var(--primary)]">{ent.entityType || 'Entity'}</span>
-                                    {ent.isPrimary && (
-                                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600">Primary</span>
+                        {entities.map((ent: any) => {
+                            const parentEnt = ent.parentEntityId ? entities.find((p: any) => String(p._id) === String(ent.parentEntityId)) : null;
+                            return (
+                                <div key={ent._id} className="border-b border-r border-[var(--border)] p-5 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-mono text-[var(--primary)]">{ent.entityType || 'Entity'}</span>
+                                        {ent.isPrimary && (
+                                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600">Primary</span>
+                                        )}
+                                    </div>
+                                    <div className="font-medium text-[var(--foreground)]">{ent.name}</div>
+                                    {parentEnt && (
+                                        <div className="text-[11px] text-[var(--primary)]">↳ Subsidiary of {parentEnt.name}</div>
+                                    )}
+                                    <div className="text-xs text-[var(--muted-foreground)]">
+                                        {ent.rcNumber ? `RC: ${ent.rcNumber}` : 'No RC Number'} • FYE: {ent.fye || 'N/A'}
+                                    </div>
+                                    <div className="text-[11px] text-[var(--muted-foreground)]">
+                                        Quorum: {ent.governanceRules?.boardQuorum || 2} • Notice: {ent.governanceRules?.noticePeriodDays || 14}d{ent.auditorName ? ` • Auditor: ${ent.auditorName}` : ''}
+                                    </div>
+                                    {canEdit && (
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                const q = window.prompt("Board Quorum:", String(ent.governanceRules?.boardQuorum || 2));
+                                                const n = window.prompt("Notice Period (days):", String(ent.governanceRules?.noticePeriodDays || 14));
+                                                const aud = window.prompt("Auditor Name:", ent.auditorName || "");
+                                                if (q !== null) {
+                                                    const updated = await updateEntity(ent._id, {
+                                                        auditorName: aud || ent.auditorName,
+                                                        governanceRules: {
+                                                            ...(ent.governanceRules || {}),
+                                                            boardQuorum: Number(q) || 2,
+                                                            noticePeriodDays: Number(n) || 14,
+                                                        },
+                                                    });
+                                                    setEntities(prev => prev.map(item => item._id === ent._id ? updated : item));
+                                                }
+                                            }}
+                                            className="text-[11px] text-[var(--primary)] hover:underline pt-1"
+                                        >
+                                            Configure Governance Rules
+                                        </button>
                                     )}
                                 </div>
-                                <div className="font-medium text-[var(--foreground)] mt-1">{ent.name}</div>
-                                <div className="text-xs text-[var(--muted-foreground)] mt-1">
-                                    {ent.rcNumber ? `RC: ${ent.rcNumber}` : 'No RC Number'} • FYE: {ent.fye || 'N/A'}
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
             </div>
@@ -830,6 +935,7 @@ export default function ClientProfile() {
                         <div className="p-6">
                             <CorporateOpsTabs
                                 activeTab={activeCorpTab}
+                                clientId={client._id || id}
                                 clientName={clientName}
                                 entities={entities}
                                 obligations={corpObligations}

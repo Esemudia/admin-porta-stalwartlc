@@ -1286,3 +1286,134 @@ export async function fetchIntegrationsStatus() {
     return res.json();
 }
 
+export async function createRegulator(data: any) {
+    const res = await fetch(`${API_BASE}/obligations/regulators`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create regulator');
+    return res.json();
+}
+export async function advanceObligationWorkflow(id: string, workflowStage: string, filingDetails?: any) {
+    const res = await fetch(`${API_BASE}/obligations/${id}/workflow`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify({ workflowStage, filingDetails }) });
+    if (!res.ok) throw new Error('Failed to update obligation workflow');
+    return res.json();
+}
+export async function fetchRegulatoryCorrespondence(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/obligations/correspondence${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
+    if (!res.ok) return [];
+    return res.json();
+}
+export async function createRegulatoryCorrespondence(data: any) {
+    const res = await fetch(`${API_BASE}/obligations/correspondence`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to log regulatory correspondence');
+    return res.json();
+}
+export async function downloadStatutoryRegistersCsv(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/governance/registers/export${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to export registers');
+    return res.text();
+}
+export async function downloadBoardPackHtml(meetingId: string) {
+    const res = await fetch(`${API_BASE}/governance/meetings/${meetingId}/pack`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to export board pack');
+    return res.text();
+}
+export async function convertResolutionToObligation(meetingId: string, resIndex: number) {
+    const res = await fetch(`${API_BASE}/governance/meetings/${meetingId}/resolutions/${resIndex}/convert-obligation`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to convert resolution to obligation');
+    return res.json();
+}
+export async function addLicenceCondition(id: string, data: { title: string; legalDeadline: string; description?: string }) {
+    const res = await fetch(`${API_BASE}/licences/${id}/conditions`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to add licence condition');
+    return res.json();
+}
+export async function recordLicenceRenewal(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/licences/${id}/renew`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to record licence renewal');
+    return res.json();
+}
+export async function addContractClause(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/contracts/${id}/clauses`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to add contract clause');
+    return res.json();
+}
+export async function addContractIssue(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/contracts/${id}/issues`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to add contract issue');
+    return res.json();
+}
+export async function addContractChecklistItem(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/contracts/${id}/checklist`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to add checklist item');
+    return res.json();
+}
+export async function toggleContractChecklistItem(id: string, itemIndex: number, status: string) {
+    const res = await fetch(`${API_BASE}/contracts/${id}/checklist/${itemIndex}`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify({ status }) });
+    if (!res.ok) throw new Error('Failed to update checklist item');
+    return res.json();
+}
+export async function sendMeetingForESignature(id: string, data: { status?: 'sent' | 'signed'; executedMinutesUrl?: string }) {
+    const res = await fetch(`${API_BASE}/governance/meetings/${id}/esign`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to update e-signature status');
+    return res.json();
+}
+export async function fetchLeadCounselDashboard(matterId: string) {
+    const res = await fetch(`${API_BASE}/workstreams/dashboard/${matterId}`, { headers: getAuthHeaders() });
+    if (!res.ok) return null;
+    return res.json();
+}
+export async function addWorkstreamMilestone(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/workstreams/${id}/milestones`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to add milestone');
+    return res.json();
+}
+export async function updateWorkstreamMilestone(id: string, idx: number, data: any) {
+    const res = await fetch(`${API_BASE}/workstreams/${id}/milestones/${idx}`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to update milestone');
+    return res.json();
+}
+export async function updateWorkstreamFees(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/workstreams/${id}/fees`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to update workstream fees');
+    return res.json();
+}
+export async function addWorkstreamCoordinationMeeting(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/workstreams/${id}/meetings`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to schedule coordination meeting');
+    return res.json();
+}
+export async function offboardCollaborativeMandate(matterId: string) {
+    const res = await fetch(`${API_BASE}/workstreams/offboard-mandate/${matterId}`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to offboard mandate');
+    return res.json();
+}
+export async function exportMandateCloseout(matterId: string) {
+    const res = await fetch(`${API_BASE}/workstreams/closeout/${matterId}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to export mandate close-out');
+    return res.json();
+}
+export async function nominateExternalMember(data: any) {
+    const res = await fetch(`${API_BASE}/external-organisations/nominate`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to nominate team member');
+    return res.json();
+}
+export async function approveExternalNomination(id: string) {
+    const res = await fetch(`${API_BASE}/external-organisations/invitations/${id}/approve`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to approve nomination');
+    return res.json();
+}
+export async function reviewDocument(id: string, reviewStatus: string, comment?: string) {
+    const res = await fetch(`${API_BASE}/documents/${id}/review`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ reviewStatus, comment }) });
+    if (!res.ok) throw new Error('Failed to review document');
+    return res.json();
+}
+export async function publishDocumentToClient(id: string) {
+    const res = await fetch(`${API_BASE}/documents/${id}/publish`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to publish document');
+    return res.json();
+}
+export async function postScopedMessage(data: any) {
+    const res = await fetch(`${API_BASE}/communications`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to send scoped message');
+    return res.json();
+}
+

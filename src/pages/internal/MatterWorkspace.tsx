@@ -7,6 +7,7 @@ import PdfViewer from "../../components/PdfViewer";
 import DocumentAlterationModal from "../../components/DocumentAlterationModal";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 import MoveMatterClientModal from "../../components/MoveMatterClientModal";
+import CollaborativeMandateTab from "../../components/CollaborativeMandateTab";
 import { COURTS, DOCUMENT_CATEGORIES, NIGERIAN_STATES, normalizeDocumentCategory, getDocumentCategoryMeta, type DocumentCategory } from "../../data";
 export default function MatterWorkspace() {
     const session = getSession();
@@ -626,13 +627,13 @@ export default function MatterWorkspace() {
 
             {/* Navigation Tabs */}
             <div className="flex space-x-1 bg-[var(--muted)]/50 p-1 rounded-lg overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-                {['dashboard', 'updates', 'documents', 'tasks', 'billing', 'calendar'].map((tab) => (
+                {['dashboard', 'updates', 'documents', 'tasks', 'billing', 'calendar', 'collaborative'].map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
                         className={`px-4 py-2 rounded-md text-sm font-medium capitalize transition-all shrink-0 ${activeTab === tab ? "bg-[var(--card)] text-[var(--primary)] shadow-sm" : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"}`}
                     >
-                        {tab} {tab === 'updates' && `(${updatesList.length})`} {tab === 'documents' && `(${docsList.length})`} {tab === 'tasks' && `(${tasksList.length})`} {tab === 'billing' && `(${invoicesList.length})`} {tab === 'calendar' && `(${eventsList.length})`}
+                        {tab === 'collaborative' ? 'Collaborative Mandate' : tab} {tab === 'updates' && `(${updatesList.length})`} {tab === 'documents' && `(${docsList.length})`} {tab === 'tasks' && `(${tasksList.length})`} {tab === 'billing' && `(${invoicesList.length})`} {tab === 'calendar' && `(${eventsList.length})`}
                     </button>
                 ))}
             </div>
@@ -757,157 +758,155 @@ export default function MatterWorkspace() {
                                 const isClientInstruction = u.category === 'client_instruction';
                                 const reqStatus = (u.requestStatus || 'pending').toLowerCase();
                                 return (
-                                <div key={uid} className={`p-6 space-y-3 transition-colors ${isClientInstruction ? "bg-blue-500/5 border-l-4 border-l-blue-500" : "hover:bg-[var(--muted)]/20"}`}>
-                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                                        <div>
-                                            <div className="flex flex-wrap items-center gap-2 mb-1">
-                                                {isClientInstruction && (
-                                                    <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
-                                                        📝 Client {String(u.requestType || "instruction").replace(/_/g, " ")}
-                                                    </span>
-                                                )}
-                                                {isClientInstruction && u.priority === "urgent" && (
-                                                    <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
-                                                        URGENT
-                                                    </span>
-                                                )}
-                                                <h3 className="font-semibold text-base text-[var(--foreground)]">
-                                                    {u.subject || "Official Matter Update"}
-                                                </h3>
+                                    <div key={uid} className={`p-6 space-y-3 transition-colors ${isClientInstruction ? "bg-blue-500/5 border-l-4 border-l-blue-500" : "hover:bg-[var(--muted)]/20"}`}>
+                                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                    {isClientInstruction && (
+                                                        <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600 text-white font-bold">
+                                                            📝 Client {String(u.requestType || "instruction").replace(/_/g, " ")}
+                                                        </span>
+                                                    )}
+                                                    {isClientInstruction && u.priority === "urgent" && (
+                                                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-600 text-white font-bold">
+                                                            URGENT
+                                                        </span>
+                                                    )}
+                                                    <h3 className="font-semibold text-base text-[var(--foreground)]">
+                                                        {u.subject || "Official Matter Update"}
+                                                    </h3>
+                                                </div>
+                                                <div className="text-xs text-[var(--muted-foreground)] mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                    <span>From: <strong className="text-[var(--foreground)]">{u.senderName || u.from || "Administration"}</strong></span>
+                                                    {u.recipientName || u.to ? (
+                                                        <span>To: <strong className="text-[var(--foreground)]">{u.recipientName || u.to}</strong></span>
+                                                    ) : null}
+                                                    <span className="font-mono">{new Date(u.sentAt || u.createdAt).toLocaleString()}</span>
+                                                </div>
                                             </div>
-                                            <div className="text-xs text-[var(--muted-foreground)] mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                                                <span>From: <strong className="text-[var(--foreground)]">{u.senderName || u.from || "Administration"}</strong></span>
-                                                {u.recipientName || u.to ? (
-                                                    <span>To: <strong className="text-[var(--foreground)]">{u.recipientName || u.to}</strong></span>
-                                                ) : null}
-                                                <span className="font-mono">{new Date(u.sentAt || u.createdAt).toLocaleString()}</span>
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                            {isClientInstruction ? (
-                                                <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold capitalize ${
-                                                    reqStatus === 'completed'
+                                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                                {isClientInstruction ? (
+                                                    <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold capitalize ${reqStatus === 'completed'
                                                         ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30"
                                                         : reqStatus === 'in_progress'
-                                                          ? "bg-blue-500/15 text-blue-600 border-blue-500/30"
-                                                          : reqStatus === 'acknowledged'
-                                                            ? "bg-violet-500/15 text-violet-600 border-violet-500/30"
-                                                            : "bg-amber-500/15 text-amber-600 border-amber-500/30"
-                                                }`}>
-                                                    {reqStatus.replace(/_/g, " ")}
-                                                </span>
-                                            ) : (
-                                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium">
-                                                    💬 Portal
-                                                </span>
-                                            )}
-                                            {u.emailStatus === 'sent' && (
-                                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-medium">
-                                                    📧 Emailed
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-md p-4">
-                                        {u.body || u.message}
-                                    </div>
-
-                                    {isClientInstruction && u.adminResponse && (
-                                        <div className="p-3.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-sm">
-                                            <div className="text-[11px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400 mb-1">
-                                                ✓ Firm Response ({u.respondedBy || "Counsel"})
+                                                            ? "bg-blue-500/15 text-blue-600 border-blue-500/30"
+                                                            : reqStatus === 'acknowledged'
+                                                                ? "bg-violet-500/15 text-violet-600 border-violet-500/30"
+                                                                : "bg-amber-500/15 text-amber-600 border-amber-500/30"
+                                                        }`}>
+                                                        {reqStatus.replace(/_/g, " ")}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-medium">
+                                                        💬 Portal
+                                                    </span>
+                                                )}
+                                                {u.emailStatus === 'sent' && (
+                                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-medium">
+                                                        📧 Emailed
+                                                    </span>
+                                                )}
                                             </div>
-                                            <div className="text-[var(--foreground)] whitespace-pre-wrap">{u.adminResponse}</div>
                                         </div>
-                                    )}
 
-                                    {isClientInstruction && (
-                                        <div className="pt-2 space-y-2">
-                                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                {(['acknowledged', 'in_progress', 'completed'] as const).map(st => (
-                                                    <button
-                                                        key={st}
-                                                        type="button"
-                                                        disabled={updatingInstructionId === uid || reqStatus === st}
-                                                        onClick={() => handleInstructionStatusChange(uid, st)}
-                                                        className={`px-2.5 py-1 rounded border font-medium capitalize transition-colors disabled:opacity-50 ${
-                                                            reqStatus === st
+                                        <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap leading-relaxed bg-[var(--background)] border border-[var(--border)] rounded-md p-4">
+                                            {u.body || u.message}
+                                        </div>
+
+                                        {isClientInstruction && u.adminResponse && (
+                                            <div className="p-3.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-sm">
+                                                <div className="text-[11px] font-mono uppercase font-bold text-emerald-700 dark:text-emerald-400 mb-1">
+                                                    ✓ Firm Response ({u.respondedBy || "Counsel"})
+                                                </div>
+                                                <div className="text-[var(--foreground)] whitespace-pre-wrap">{u.adminResponse}</div>
+                                            </div>
+                                        )}
+
+                                        {isClientInstruction && (
+                                            <div className="pt-2 space-y-2">
+                                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                    {(['acknowledged', 'in_progress', 'completed'] as const).map(st => (
+                                                        <button
+                                                            key={st}
+                                                            type="button"
+                                                            disabled={updatingInstructionId === uid || reqStatus === st}
+                                                            onClick={() => handleInstructionStatusChange(uid, st)}
+                                                            className={`px-2.5 py-1 rounded border font-medium capitalize transition-colors disabled:opacity-50 ${reqStatus === st
                                                                 ? "bg-[var(--primary)] text-white border-[var(--primary)]"
                                                                 : "bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]"
-                                                        }`}
-                                                    >
-                                                        Mark {st.replace(/_/g, " ")}
-                                                    </button>
-                                                ))}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setReplyingInstructionId(replyingInstructionId === uid ? null : uid);
-                                                        setInstructionReplyText(u.adminResponse || "");
-                                                    }}
-                                                    className="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white font-medium transition-colors"
-                                                >
-                                                    💬 {u.adminResponse ? "Edit Response" : "Respond to Client"}
-                                                </button>
-                                            </div>
-                                            {replyingInstructionId === uid && (
-                                                <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                                                    <input
-                                                        type="text"
-                                                        value={instructionReplyText}
-                                                        onChange={e => setInstructionReplyText(e.target.value)}
-                                                        placeholder="Write a response visible to the client on their portal..."
-                                                        className="flex-1 bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
-                                                    />
+                                                                }`}
+                                                        >
+                                                            Mark {st.replace(/_/g, " ")}
+                                                        </button>
+                                                    ))}
                                                     <button
                                                         type="button"
-                                                        disabled={updatingInstructionId === uid || !instructionReplyText.trim()}
-                                                        onClick={() =>
-                                                            handleInstructionStatusChange(
-                                                                uid,
-                                                                reqStatus === 'completed' ? 'completed' : 'acknowledged',
-                                                                instructionReplyText.trim(),
-                                                            )
-                                                        }
-                                                        className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs font-semibold rounded hover:brightness-110 disabled:opacity-50 shrink-0"
+                                                        onClick={() => {
+                                                            setReplyingInstructionId(replyingInstructionId === uid ? null : uid);
+                                                            setInstructionReplyText(u.adminResponse || "");
+                                                        }}
+                                                        className="px-2.5 py-1 rounded border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white font-medium transition-colors"
                                                     >
-                                                        Save Response
+                                                        💬 {u.adminResponse ? "Edit Response" : "Respond to Client"}
                                                     </button>
                                                 </div>
-                                            )}
-                                        </div>
-                                    )}
+                                                {replyingInstructionId === uid && (
+                                                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                                                        <input
+                                                            type="text"
+                                                            value={instructionReplyText}
+                                                            onChange={e => setInstructionReplyText(e.target.value)}
+                                                            placeholder="Write a response visible to the client on their portal..."
+                                                            className="flex-1 bg-[var(--background)] border border-[var(--border)] rounded px-3 py-1.5 text-xs outline-none focus:border-[var(--primary)] text-[var(--foreground)]"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={updatingInstructionId === uid || !instructionReplyText.trim()}
+                                                            onClick={() =>
+                                                                handleInstructionStatusChange(
+                                                                    uid,
+                                                                    reqStatus === 'completed' ? 'completed' : 'acknowledged',
+                                                                    instructionReplyText.trim(),
+                                                                )
+                                                            }
+                                                            className="px-3.5 py-1.5 bg-[var(--primary)] text-white text-xs font-semibold rounded hover:brightness-110 disabled:opacity-50 shrink-0"
+                                                        >
+                                                            Save Response
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
 
-                                    {(u.nextStep || u.followUpDate) && (
-                                        <div className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-[var(--accent)] space-y-2">
-                                            <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-amber-700 dark:text-amber-300">
-                                                🎯 Action / Next Step &amp; Follow-Up
+                                        {(u.nextStep || u.followUpDate) && (
+                                            <div className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/30 border-l-4 border-l-[var(--accent)] space-y-2">
+                                                <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-amber-700 dark:text-amber-300">
+                                                    🎯 Action / Next Step &amp; Follow-Up
+                                                </div>
+                                                {u.nextStep && (
+                                                    <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap">
+                                                        <strong>Next Step:</strong> {u.nextStep}
+                                                    </div>
+                                                )}
+                                                {u.followUpDate && (
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-500/20 text-xs">
+                                                        <span className="font-semibold text-[var(--foreground)]">
+                                                            📅 Follow-Up: {new Date(u.followUpDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                            {u.followUpTime ? ` at ${u.followUpTime}` : ""}
+                                                            {u.followUpLocation ? ` • 📍 ${u.followUpLocation}` : ""}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setActiveTab('calendar')}
+                                                            className="text-[var(--primary)] dark:text-[var(--accent)] font-semibold hover:underline"
+                                                        >
+                                                            View in Matter Calendar →
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
-                                            {u.nextStep && (
-                                                <div className="text-sm text-[var(--foreground)] whitespace-pre-wrap">
-                                                    <strong>Next Step:</strong> {u.nextStep}
-                                                </div>
-                                            )}
-                                            {u.followUpDate && (
-                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-amber-500/20 text-xs">
-                                                    <span className="font-semibold text-[var(--foreground)]">
-                                                        📅 Follow-Up: {new Date(u.followUpDate).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })}
-                                                        {u.followUpTime ? ` at ${u.followUpTime}` : ""}
-                                                        {u.followUpLocation ? ` • 📍 ${u.followUpLocation}` : ""}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setActiveTab('calendar')}
-                                                        className="text-[var(--primary)] dark:text-[var(--accent)] font-semibold hover:underline"
-                                                    >
-                                                        View in Matter Calendar →
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
+                                        )}
+                                    </div>
                                 );
                             })}
                         </div>
@@ -1219,11 +1218,10 @@ export default function MatterWorkspace() {
                                     <div key={req._id} className="p-3.5 rounded-lg bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div className="space-y-1">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${
-                                                    req.actionType === 'delete'
-                                                        ? 'bg-red-500/15 text-red-500 border-red-500/30'
-                                                        : 'bg-blue-500/15 text-blue-500 border-blue-500/30'
-                                                }`}>
+                                                <span className={`text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded border ${req.actionType === 'delete'
+                                                    ? 'bg-red-500/15 text-red-500 border-red-500/30'
+                                                    : 'bg-blue-500/15 text-blue-500 border-blue-500/30'
+                                                    }`}>
                                                     {req.actionType.replace('_', ' ')}
                                                 </span>
                                                 <span className="text-xs font-semibold text-[var(--foreground)]">{req.documentName}</span>
@@ -1486,6 +1484,20 @@ export default function MatterWorkspace() {
                         </>
                     )}
                 </div>
+            )}
+
+            {/* Collaborative Mandate & External Counsel View */}
+            {activeTab === 'collaborative' && matter && (
+                <CollaborativeMandateTab
+                    matter={matter}
+                    docsList={docsList}
+                    onRefreshMatter={async () => {
+                        const allMatters = await fetchMatters().catch(() => []);
+                        const updated = (allMatters || []).find((m: any) => m._id === id || m.id === id);
+                        if (updated) setMatter(updated);
+                        await reloadDocumentsAndRequests(updated || matter);
+                    }}
+                />
             )}
 
             {/* Calendar / Events View */}

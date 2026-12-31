@@ -65,6 +65,7 @@ export default function Dashboard() {
     const [pendingDocAlterations, setPendingDocAlterations] = useState<number>(0);
     const [loading, setLoading] = useState(true);
     const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
+    const isExternal = session?.role === "external_partner" || session?.role === "external_adviser";
 
     const canMatters = canAccessNav(session?.role, "matters");
     const canClients = canAccessNav(session?.role, "clients");
@@ -81,14 +82,14 @@ export default function Dashboard() {
             setLoading(true);
             try {
                 const [c, m, d, t, e, inv, v, pendingDocCount] = await Promise.all([
-                    fetchClients().catch(() => []),
+                    isExternal ? Promise.resolve([]) : fetchClients().catch(() => []),
                     fetchMatters().catch(() => []),
                     fetchDocuments().catch(() => []),
                     fetchTasks().catch(() => []),
-                    fetchEvents().catch(() => []),
-                    fetchInvoices().catch(() => []),
-                    fetchVerificationRecords().catch(() => []),
-                    fetchPendingDocumentAlterationCount().catch(() => ({ count: 0 }))
+                    isExternal ? Promise.resolve([]) : fetchEvents().catch(() => []),
+                    isExternal ? Promise.resolve([]) : fetchInvoices().catch(() => []),
+                    isExternal ? Promise.resolve([]) : fetchVerificationRecords().catch(() => []),
+                    isAdmin ? fetchPendingDocumentAlterationCount().catch(() => ({ count: 0 })) : Promise.resolve({ count: 0 })
                 ]);
 
                 if (isMounted) {
@@ -286,10 +287,12 @@ export default function Dashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="font-serif text-3xl font-semibold text-[var(--foreground)] tracking-tight">
-                        Firm Overview
+                        {isExternal ? "External Collaboration Workspace" : "Firm Overview"}
                     </h1>
                     <p className="text-xs text-[var(--muted-foreground)] mt-1">
-                        Active practice dashboard configured for <span className="font-semibold capitalize">{session?.role?.replace("_", " ") || "Staff"}</span>.
+                        {isExternal
+                            ? "Scoped matters, workstreams, and deliverables you are collaborating on."
+                            : <>Active practice dashboard configured for <span className="font-semibold capitalize">{session?.role?.replace("_", " ") || "Staff"}</span>.</>}
                     </p>
                 </div>
 
@@ -339,15 +342,22 @@ export default function Dashboard() {
             )}
 
             {/* Metric KPI Cards (Live from API) */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                {[
-                    { label: "Total Clients", count: stats.totalClients, path: "/internal/clients", can: canClients },
-                    { label: "Active Matters", count: stats.activeMatters, path: "/internal/matters", can: canMatters },
-                    { label: "Firm Documents", count: stats.firmDocuments, path: "/internal/archive", can: canArchive },
-                    { label: "Tasks Due", count: stats.tasksDue, path: "/internal/tasks", can: canTasks },
-                    { label: "Upcoming Court", count: stats.upcomingCourt, path: "/internal/calendar", can: canCalendar },
-                    { label: "Verified Instruments", count: stats.verifiedDocs, path: "/internal/verification", can: canVerification },
-                ].map(k => (
+            <div className={`grid grid-cols-2 ${isExternal ? "md:grid-cols-3" : "md:grid-cols-3 lg:grid-cols-6"} gap-4`}>
+                {(isExternal
+                    ? [
+                          { label: "Collaborating Matters", count: stats.activeMatters, path: "/internal/matters", can: canMatters },
+                          { label: "Scoped Documents", count: stats.firmDocuments, path: "/internal/documents", can: true },
+                          { label: "Tasks Due", count: stats.tasksDue, path: "/internal/tasks", can: canTasks },
+                      ]
+                    : [
+                          { label: "Total Clients", count: stats.totalClients, path: "/internal/clients", can: canClients },
+                          { label: "Active Matters", count: stats.activeMatters, path: "/internal/matters", can: canMatters },
+                          { label: "Firm Documents", count: stats.firmDocuments, path: "/internal/archive", can: canArchive },
+                          { label: "Tasks Due", count: stats.tasksDue, path: "/internal/tasks", can: canTasks },
+                          { label: "Upcoming Court", count: stats.upcomingCourt, path: "/internal/calendar", can: canCalendar },
+                          { label: "Verified Instruments", count: stats.verifiedDocs, path: "/internal/verification", can: canVerification },
+                      ]
+                ).map(k => (
                     <div
                         key={k.label}
                         onClick={() => k.can && navigate(k.path)}
@@ -369,6 +379,39 @@ export default function Dashboard() {
                     </div>
                 ))}
             </div>
+
+            {isExternal && (
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                    <div className="p-5 border-b border-[var(--border)] flex items-center justify-between">
+                        <div>
+                            <h2 className="font-serif text-lg font-medium text-[var(--foreground)]">Matters You Are Collaborating On</h2>
+                            <p className="text-xs text-[var(--muted-foreground)]">Select a matter to open its workstreams, documents, and scoped channels.</p>
+                        </div>
+                        <Link to="/internal/matters" className="text-xs text-[var(--primary)] hover:underline font-medium">View all →</Link>
+                    </div>
+                    {matters.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-[var(--muted-foreground)]">
+                            No collaborating matters assigned to your account yet.
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-[var(--border)]">
+                            {matters.map((m: any) => (
+                                <Link
+                                    key={m._id}
+                                    to={`/internal/matters/${m._id}`}
+                                    className="p-4 flex items-center justify-between hover:bg-[var(--muted)]/30 transition-colors"
+                                >
+                                    <div>
+                                        <div className="text-xs font-mono text-[var(--primary)]">{m.matterNumber}</div>
+                                        <div className="font-medium text-sm text-[var(--foreground)]">{m.title}</div>
+                                    </div>
+                                    <span className="text-xs text-[var(--primary)] font-medium">Open Workspace →</span>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Main Content Grid: Activity Feed & Upcoming Deadlines */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

@@ -25,6 +25,7 @@ export default function Tasks() {
     const session = getSession();
     const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
     const isLawyer = session?.role === "lawyer";
+    const isExternal = session?.role === "external_partner" || session?.role === "external_adviser";
 
     const [tasks, setTasks] = useState<TaskItem[]>([]);
     const [users, setUsers] = useState<any[]>([]);
@@ -49,12 +50,20 @@ export default function Tasks() {
         try {
             const [taskList, userList, matterList] = await Promise.all([
                 fetchTasks().catch(() => []),
-                fetchUsers().catch(() => []),
+                isExternal ? Promise.resolve([]) : fetchUsers().catch(() => []),
                 fetchMatters().catch(() => [])
             ]);
-            setTasks(taskList || []);
+            const matterArr = Array.isArray(matterList) ? matterList : [];
+            const matterIdSet = new Set(matterArr.map((m: any) => String(m._id || m.id)));
+            const scopedTasks = isExternal
+                ? (taskList || []).filter((t: any) => {
+                      const mid = typeof t.matterId === 'object' ? (t.matterId?._id || t.matterId?.id) : t.matterId;
+                      return mid && matterIdSet.has(String(mid));
+                  })
+                : (taskList || []);
+            setTasks(scopedTasks);
             setUsers(userList || []);
-            setMatters(matterList || []);
+            setMatters(matterArr);
         } catch (e) {
             console.error(e);
         } finally {
