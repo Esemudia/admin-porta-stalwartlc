@@ -1,13 +1,26 @@
 import { useState, useEffect } from "react";
 import {
     getSession,
+    saveSession,
     getAllRolePermissions,
     saveRolePermissions,
     resetRolePermissions,
     type UserRole,
 } from "../../auth";
 import { navItems } from "../../components/layout/Shell";
-import { fetchUsers, createUser, deleteUser } from "../../api";
+import {
+    fetchUsers,
+    createUser,
+    deleteUser,
+    fetchExternalOrganisations,
+    createExternalOrganisation,
+    listExternalInvitations,
+    inviteExternalUser,
+    revokeExternalInvitation,
+    offboardExternalOrganisation,
+    toggleMfa,
+    fetchAuditLogs,
+} from "../../api";
 
 interface UserAccount {
     _id: string;
@@ -32,6 +45,13 @@ export default function Administration() {
     const [rolePerms, setRolePerms] = useState<Record<UserRole, string[]>>(getAllRolePermissions());
 
     const [staff, setStaff] = useState<UserAccount[]>([]);
+    const [externalOrgs, setExternalOrgs] = useState<any[]>([]);
+    const [invitations, setInvitations] = useState<any[]>([]);
+    const [auditLogs, setAuditLogs] = useState<any[]>([]);
+    const [mfaEnabled, setMfaEnabled] = useState<boolean>(Boolean(session?.twoFactorEnabled));
+    const [newOrg, setNewOrg] = useState({ name: "", jurisdiction: "Nigeria", contactEmail: "" });
+    const [inviteForm, setInviteForm] = useState({ orgId: "", email: "", firstName: "", lastName: "", role: "external_partner", inviteExpiryHours: 72 });
+    const [inviteBanner, setInviteBanner] = useState<string>("");
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
     const [roleFilter, setRoleFilter] = useState("all");
@@ -39,8 +59,17 @@ export default function Administration() {
     useEffect(() => {
         const handlePermChange = () => setRolePerms(getAllRolePermissions());
         window.addEventListener("slc-permissions-change", handlePermChange);
+        Promise.all([
+            fetchExternalOrganisations().catch(() => []),
+            canManageStaff ? listExternalInvitations().catch(() => []) : Promise.resolve([]),
+            canManageStaff ? fetchAuditLogs().catch(() => []) : Promise.resolve([]),
+        ]).then(([orgs, invites, logs]) => {
+            setExternalOrgs(Array.isArray(orgs) ? orgs : []);
+            setInvitations(Array.isArray(invites) ? invites : []);
+            setAuditLogs(Array.isArray(logs) ? logs.slice(0, 10) : []);
+        });
         return () => window.removeEventListener("slc-permissions-change", handlePermChange);
-    }, []);
+    }, [canManageStaff]);
 
     // Modal state
     const [isAdding, setIsAdding] = useState(false);
@@ -974,6 +1003,211 @@ export default function Administration() {
                             </button>
                         </div>
                     </div>
+                </div>
+            )}
+
+            {/* Account Security & MFA */}
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="font-serif text-lg font-medium text-[var(--foreground)]">Account Security &amp; Multi-Factor Authentication (MFA)</h2>
+                    <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                        Require a 6-digit Email OTP verification code at sign-in.
+                    </p>
+                </div>
+                <button
+                    onClick={async () => {
+                        const next = !mfaEnabled;
+                        await toggleMfa(next);
+                        setMfaEnabled(next);
+                        if (session) saveSession({ ...session, twoFactorEnabled: next });
+                    }}
+                    className={`px-4 py-2 text-xs font-medium rounded border ${mfaEnabled ? 'bg-green-600 text-white border-green-600' : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)]'}`}
+                >
+                    {mfaEnabled ? 'MFA Enabled (Click to Disable)' : 'Enable Email OTP MFA'}
+                </button>
+            </div>
+
+            {/* External Organisations, Expiring Invitations & NDPA 2023 Audit */}
+            {canManageStaff && (
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-6 space-y-5">
+                    <div>
+                        <h2 className="font-serif text-lg font-medium text-[var(--foreground)]">External Organisations &amp; Co-Counsel Onboarding</h2>
+                        <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                            Register external law firms or advisers, issue expiring invitations, and offboard access immediately. Cross-border jurisdictions are logged under NDPA 2023.
+                        </p>
+                    </div>
+
+                    {inviteBanner && (
+                        <div className="p-3 rounded bg-green-500/10 border border-green-500/30 text-xs text-green-600 break-all">
+                            {inviteBanner}
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <form
+                            onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!newOrg.name.trim()) return;
+                                const created = await createExternalOrganisation(newOrg);
+                                setExternalOrgs(prev => [created, ...prev]);
+                                setNewOrg({ name: "", jurisdiction: "Nigeria", contactEmail: "" });
+                            }}
+                            className="space-y-3 p-4 border border-[var(--border)] rounded bg-[var(--background)]"
+                        >
+                            <div className="text-xs font-mono uppercase text-[var(--muted-foreground)]">Register External Organisation</div>
+                            <input
+                                required
+                                placeholder="Firm / Organisation Name*"
+                                value={newOrg.name}
+                                onChange={e => setNewOrg({ ...newOrg, name: e.target.value })}
+                                className="w-full px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                                <input
+                                    placeholder="Jurisdiction (e.g. Nigeria, UK)"
+                                    value={newOrg.jurisdiction}
+                                    onChange={e => setNewOrg({ ...newOrg, jurisdiction: e.target.value })}
+                                    className="px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                                />
+                                <input
+                                    type="email"
+                                    placeholder="Contact Email"
+                                    value={newOrg.contactEmail}
+                                    onChange={e => setNewOrg({ ...newOrg, contactEmail: e.target.value })}
+                                    className="px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                                />
+                            </div>
+                            <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-medium rounded">
+                                Add External Organisation
+                            </button>
+                        </form>
+
+                        <form
+                            onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!inviteForm.orgId || !inviteForm.email) return;
+                                const res = await inviteExternalUser(inviteForm.orgId, inviteForm);
+                                setInvitations(prev => [res.invitation, ...prev]);
+                                setInviteBanner(`Invitation created! Link: ${res.inviteUrl}`);
+                                setInviteForm({ orgId: inviteForm.orgId, email: "", firstName: "", lastName: "", role: "external_partner", inviteExpiryHours: 72 });
+                            }}
+                            className="space-y-3 p-4 border border-[var(--border)] rounded bg-[var(--background)]"
+                        >
+                            <div className="text-xs font-mono uppercase text-[var(--muted-foreground)]">Send Expiring External Invite</div>
+                            <select
+                                required
+                                value={inviteForm.orgId}
+                                onChange={e => setInviteForm({ ...inviteForm, orgId: e.target.value })}
+                                className="w-full px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                            >
+                                <option value="">Select Organisation...</option>
+                                {externalOrgs.filter(o => o.status === 'active').map(o => (
+                                    <option key={o._id} value={o._id}>{o.name} ({o.jurisdiction})</option>
+                                ))}
+                            </select>
+                            <div className="grid grid-cols-2 gap-2">
+                                <input
+                                    required
+                                    type="email"
+                                    placeholder="Invitee Email*"
+                                    value={inviteForm.email}
+                                    onChange={e => setInviteForm({ ...inviteForm, email: e.target.value })}
+                                    className="px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                                />
+                                <select
+                                    value={inviteForm.role}
+                                    onChange={e => setInviteForm({ ...inviteForm, role: e.target.value })}
+                                    className="px-3 py-2 text-sm border rounded border-[var(--border)] bg-[var(--card)]"
+                                >
+                                    <option value="external_partner">External Partner</option>
+                                    <option value="external_adviser">External Adviser</option>
+                                    <option value="auditor">Auditor (Read-Only)</option>
+                                </select>
+                            </div>
+                            <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-medium rounded">
+                                Send Expiring Invite
+                            </button>
+                        </form>
+                    </div>
+
+                    {externalOrgs.length > 0 && (
+                        <div className="space-y-2">
+                            <div className="text-xs font-mono uppercase text-[var(--muted-foreground)]">Registered External Organisations ({externalOrgs.length})</div>
+                            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded">
+                                {externalOrgs.map(org => (
+                                    <div key={org._id} className="p-3 flex items-center justify-between gap-4 text-xs">
+                                        <div>
+                                            <span className="font-medium text-[var(--foreground)]">{org.name}</span>
+                                            <span className="text-[var(--muted-foreground)] ml-2">({org.jurisdiction}{org.isCrossBorder ? ' • NDPA Cross-Border' : ''})</span>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <span className={`px-2 py-0.5 rounded uppercase font-bold ${org.status === 'active' ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-500'}`}>
+                                                {org.status}
+                                            </span>
+                                            {org.status === 'active' && (
+                                                <button
+                                                    onClick={async () => {
+                                                        await offboardExternalOrganisation(org._id);
+                                                        setExternalOrgs(prev => prev.map(o => o._id === org._id ? { ...o, status: 'offboarded' } : o));
+                                                    }}
+                                                    className="text-red-500 hover:underline font-medium"
+                                                >
+                                                    Offboard &amp; Revoke
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {invitations.length > 0 && (
+                        <div className="space-y-2">
+                            <div className="text-xs font-mono uppercase text-[var(--muted-foreground)]">Recent Invitations ({invitations.length})</div>
+                            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded">
+                                {invitations.slice(0, 8).map((inv: any) => (
+                                    <div key={inv._id} className="p-3 flex items-center justify-between gap-4 text-xs">
+                                        <div>
+                                            <span className="font-medium text-[var(--foreground)]">{inv.email}</span>
+                                            <span className="text-[var(--muted-foreground)] ml-2">({inv.role}) • Expires {new Date(inv.expiresAt).toLocaleString()}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            {inv.revokedAt ? (
+                                                <span className="text-red-500">Revoked</span>
+                                            ) : inv.acceptedAt ? (
+                                                <span className="text-green-600">Accepted</span>
+                                            ) : (
+                                                <button
+                                                    onClick={async () => {
+                                                        await revokeExternalInvitation(inv._id);
+                                                        setInvitations(prev => prev.map(i => i._id === inv._id ? { ...i, revokedAt: new Date().toISOString() } : i));
+                                                    }}
+                                                    className="text-red-500 hover:underline"
+                                                >
+                                                    Revoke
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {auditLogs.length > 0 && (
+                        <div className="space-y-2">
+                            <div className="text-xs font-mono uppercase text-[var(--muted-foreground)]">Recent Security &amp; NDPA Audit Events</div>
+                            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded">
+                                {auditLogs.map((log: any) => (
+                                    <div key={log._id} className="p-2.5 flex items-center justify-between text-xs">
+                                        <span className="font-mono text-[var(--foreground)]">{log.action}</span>
+                                        <span className="text-[var(--muted-foreground)]">{new Date(log.createdAt).toLocaleString()}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
         </div>

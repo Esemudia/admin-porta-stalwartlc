@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
+import { getAuthenticatedFileUrl } from "../../auth";
 import {
     fetchDocuments,
     fetchMatters,
@@ -974,7 +975,7 @@ export default function Documents() {
                                                                 {d.fileUrl ? (
                                                                     <button
                                                                         onClick={() => {
-                                                                            setPreviewUrl(d.fileUrl);
+                                                                            setPreviewUrl(getAuthenticatedFileUrl(d.fileUrl));
                                                                             setPreviewName(d.name || d.documentNumber);
                                                                         }}
                                                                         className="px-3 py-1.5 bg-[var(--primary)] text-white text-xs rounded-md font-medium shadow-sm hover:brightness-110 transition-all cursor-pointer"
@@ -1307,7 +1308,7 @@ export default function Documents() {
                                                         <button
                                                             type="button"
                                                             onClick={() => {
-                                                                setPreviewUrl(req.proposedChanges?.fileUrl);
+                                                                setPreviewUrl(getAuthenticatedFileUrl(req.proposedChanges?.fileUrl));
                                                                 setPreviewName(
                                                                     `Proposed Replacement: ${req.proposedChanges?.originalFileName || req.documentName}`,
                                                                 );

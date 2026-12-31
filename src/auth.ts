@@ -8,7 +8,10 @@ export type UserRole =
     | "lawyer"
     | "front_desk"
     | "exec_secretary"
-    | "super_admin";
+    | "super_admin"
+    | "external_partner"
+    | "external_adviser"
+    | "auditor";
 
 export interface AuthSession {
     role: UserRole;
@@ -16,6 +19,8 @@ export interface AuthSession {
     email: string;
     token?: string;
     userId?: string;
+    twoFactorEnabled?: boolean;
+    organisationId?: string;
     avatarUrl?: string;
     phone?: string;
     title?: string;
@@ -49,6 +54,15 @@ export function normalizeRole(role?: string): UserRole {
     if (r === "client") {
         return "client";
     }
+    if (r === "external_partner") {
+        return "external_partner";
+    }
+    if (r === "external_adviser") {
+        return "external_adviser";
+    }
+    if (r === "auditor") {
+        return "auditor";
+    }
     return "lawyer";
 }
 
@@ -69,6 +83,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
         "verification",
         "archive",
         "administration",
+        "governance",
+        "obligations",
+        "licences",
+        "contracts",
+        "risk",
         "settings",
     ],
     lawyer: [
@@ -78,6 +97,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
         "documents",
         "tasks",
         "calendar",
+        "governance",
+        "obligations",
+        "licences",
+        "contracts",
+        "risk",
         "communications",
         "verification",
         "settings",
@@ -108,6 +132,32 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, string[]> = {
         "documents",
         "calendar",
         "communications",
+    ],
+    external_partner: [
+        "dashboard",
+        "matters",
+        "documents",
+        "tasks",
+        "settings",
+    ],
+    external_adviser: [
+        "dashboard",
+        "matters",
+        "documents",
+        "tasks",
+        "settings",
+    ],
+    auditor: [
+        "dashboard",
+        "matters",
+        "documents",
+        "reports",
+        "governance",
+        "obligations",
+        "licences",
+        "contracts",
+        "risk",
+        "settings",
     ],
 };
 
@@ -163,6 +213,9 @@ export function getAllRolePermissions(): Record<UserRole, string[]> {
                     lawyer: ensureStaffSettings(parsed.lawyer, DEFAULT_ROLE_PERMISSIONS.lawyer),
                     exec_secretary: ensureStaffSettings(parsed.exec_secretary, DEFAULT_ROLE_PERMISSIONS.exec_secretary),
                     front_desk: ensureStaffSettings(parsed.front_desk, DEFAULT_ROLE_PERMISSIONS.front_desk),
+                    external_partner: ensureStaffSettings(parsed.external_partner, DEFAULT_ROLE_PERMISSIONS.external_partner),
+                    external_adviser: ensureStaffSettings(parsed.external_adviser, DEFAULT_ROLE_PERMISSIONS.external_adviser),
+                    auditor: ensureStaffSettings(parsed.auditor, DEFAULT_ROLE_PERMISSIONS.auditor),
                     // Client MUST NEVER have settings
                     client: Array.isArray(parsed.client) ? parsed.client.filter((x: string) => x !== "settings") : DEFAULT_ROLE_PERMISSIONS.client,
                 };
@@ -225,5 +278,59 @@ export function canAccessPortal(pathname?: string, role?: string): boolean {
 // ── Portal URL mapping ───────────────────────────────────────────────────────
 export function portalForRole(_role?: UserRole): string {
     return "/internal";
+}
+
+export function getAuthenticatedFileUrl(url?: string | null): string {
+    if (!url) return "";
+    const token = getSession()?.token;
+    if (!token || !url.includes("/api/v1/documents/serve/")) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
+const PUBLIC_API_PATHS = [
+    "/auth/login",
+    "/auth/mfa/verify",
+    "/clients/login",
+    "/clients/forgot-password",
+    "/clients/reset-password",
+    "/external-organisations/invitations/accept",
+];
+
+let fetchPatched = false;
+export function installAuthFetch(): void {
+    if (fetchPatched || typeof window === "undefined") return;
+    fetchPatched = true;
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        const isApiCall = url.includes("/api/v1/");
+        const isPublic = PUBLIC_API_PATHS.some((p) => url.includes(p));
+
+        if (isApiCall && !isPublic) {
+            const session = getSession();
+            if (session?.token) {
+                const headers = new Headers(
+                    init?.headers || (input instanceof Request ? input.headers : undefined),
+                );
+                if (!headers.has("Authorization")) {
+                    headers.set("Authorization", `Bearer ${session.token}`);
+                }
+                init = { ...init, headers };
+            }
+        }
+
+        const response = await nativeFetch(input, init);
+        if (response.status === 401 && isApiCall && !isPublic) {
+            const session = getSession();
+            if (session?.token) {
+                clearSession();
+                if (!window.location.pathname.startsWith("/login")) {
+                    window.location.href = "/login";
+                }
+            }
+        }
+        return response;
+    };
 }
 

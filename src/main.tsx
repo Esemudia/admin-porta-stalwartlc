@@ -2,6 +2,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { installAuthFetch } from './auth.ts'
+
+installAuthFetch();
 
 // Lightweight browser polyfills for Safari 14–17.3 (needed by pdfjs-dist & modern helpers)
 if (typeof (Promise as any).withResolvers !== 'function') {

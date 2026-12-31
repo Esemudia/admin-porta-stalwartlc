@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { saveSession, type UserRole } from "../../auth";
-import { login } from "../../api";
+import { login, verifyMfaCode } from "../../api";
 import logo from "../../assets/logo.png";
 import heroImg from "../../assets/hero_boardroom.jpg";
 
@@ -47,6 +47,8 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,13 +62,24 @@ export default function LoginPage() {
 
     try {
       // 1. Live backend authentication
-      const res = await login({ email: cleanEmail, password });
+      const res = mfaToken
+        ? await verifyMfaCode(mfaToken, mfaCode.trim())
+        : await login({ email: cleanEmail, password });
+
+      if (res?.mfaRequired && res?.mfaToken) {
+        setMfaToken(res.mfaToken);
+        setError("");
+        return;
+      }
+
       saveSession({
         role: res.user?.role || "super_admin",
         name: res.user?.name || cleanEmail.split("@")[0],
         email: res.user?.email || cleanEmail,
         token: res.access_token,
         userId: res.user?.id || res.user?._id,
+        twoFactorEnabled: Boolean(res.user?.twoFactorEnabled),
+        organisationId: res.user?.organisationId,
       });
 
       const destination = state?.from ?? "/internal/dashboard";
@@ -244,6 +257,21 @@ export default function LoginPage() {
 
           {/* Main Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
+            {mfaToken && (
+              <div className="p-3.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
+                <div className="font-semibold text-amber-400">Multi-Factor Authentication Required</div>
+                <p className="text-slate-300">Enter the 6-digit verification code sent to {email}.</p>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  placeholder="6-digit code"
+                  className="w-full px-3 py-2 rounded bg-slate-900/70 border border-white/10 text-white text-sm"
+                  required
+                />
+              </div>
+            )}
             {/* Email Field */}
             <div>
               <label className="block text-xs font-mono uppercase tracking-wider text-slate-300 mb-1.5">

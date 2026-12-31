@@ -1,7 +1,7 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { API_BASE, getAuthHeaders, fetchMatters, fetchClients, fetchUsers, fetchCommunications, updateClientInstructionStatus, updateMatter, deleteMatter, fetchDocuments, uploadDocument, updateDocumentCategory, bulkUpdateDocumentCategory, fetchDocumentAlterationRequests, approveDocumentAlteration, rejectDocumentAlteration, cancelDocumentAlteration, type DocumentAlterationActionType, type DocumentAlterationRequestItem, fetchTasks, createTask, updateTask, approveTask, rejectTask, fetchInvoices, createInvoice, fetchEvents, createEvent, updateEvent } from "../../api";
-import { getSession } from "../../auth";
+import { getSession, getAuthenticatedFileUrl } from "../../auth";
 import DocxViewer from "../../components/DocxViewer";
 import PdfViewer from "../../components/PdfViewer";
 import DocumentAlterationModal from "../../components/DocumentAlterationModal";
@@ -1794,7 +1794,7 @@ export default function MatterWorkspace() {
                                 }
 
                                 const url = (viewingDoc.fileUrl || '/' + viewingDoc.filePath).toLowerCase();
-                                const fullUrl = `${viewingDoc.fileUrl || '/' + viewingDoc.filePath}`;
+                                const fullUrl = getAuthenticatedFileUrl(`${viewingDoc.fileUrl || '/' + viewingDoc.filePath}`);
 
                                 if (url.endsWith('.docx') || url.endsWith('.doc')) {
                                     return (

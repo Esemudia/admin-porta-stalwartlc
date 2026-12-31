@@ -975,3 +975,302 @@ export async function updateFirmSettings(data: any) {
     return res.json();
 }
 
+export async function verifyMfaCode(mfaToken: string, code: string) {
+    const res = await fetch(`${API_BASE}/auth/mfa/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mfaToken, code })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || 'Invalid MFA verification code');
+    return data;
+}
+
+export async function toggleMfa(enabled: boolean) {
+    const res = await fetch(`${API_BASE}/auth/mfa/toggle`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ enabled })
+    });
+    if (!res.ok) throw new Error('Failed to update MFA setting');
+    return res.json();
+}
+
+export async function fetchEntities(clientId?: string) {
+    const qs = clientId ? `?clientId=${encodeURIComponent(clientId)}` : '';
+    const res = await fetch(`${API_BASE}/entities${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch entities');
+    return res.json();
+}
+
+export async function createEntity(data: any) {
+    const res = await fetch(`${API_BASE}/entities`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error('Failed to create entity');
+    return res.json();
+}
+
+export async function updateEntity(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/entities/${id}`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error('Failed to update entity');
+    return res.json();
+}
+
+export async function migrateDefaultEntities() {
+    const res = await fetch(`${API_BASE}/entities/migrate-defaults`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to migrate entities');
+    return res.json();
+}
+
+export async function fetchExternalOrganisations() {
+    const res = await fetch(`${API_BASE}/external-organisations`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch external organisations');
+    return res.json();
+}
+
+export async function createExternalOrganisation(data: any) {
+    const res = await fetch(`${API_BASE}/external-organisations`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error('Failed to create external organisation');
+    return res.json();
+}
+
+export async function listExternalInvitations() {
+    const res = await fetch(`${API_BASE}/external-organisations/invitations`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch invitations');
+    return res.json();
+}
+
+export async function inviteExternalUser(orgId: string, data: any) {
+    const res = await fetch(`${API_BASE}/external-organisations/${orgId}/invite`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(data)
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.message || 'Failed to send external invitation');
+    return out;
+}
+
+export async function revokeExternalInvitation(id: string) {
+    const res = await fetch(`${API_BASE}/external-organisations/invitations/${id}/revoke`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to revoke invitation');
+    return res.json();
+}
+
+export async function offboardExternalOrganisation(id: string) {
+    const res = await fetch(`${API_BASE}/external-organisations/${id}/offboard`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to offboard organisation');
+    return res.json();
+}
+
+export async function acceptExternalInvitation(data: {
+    token: string;
+    password: string;
+    firstName?: string;
+    lastName?: string;
+}) {
+    const res = await fetch(`${API_BASE}/external-organisations/invitations/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.message || 'Failed to accept invitation');
+    return out;
+}
+
+// ── Phase 2–5 Legal Ops APIs ────────────────────────────────────────────────
+
+export async function fetchRegulators() {
+    const res = await fetch(`${API_BASE}/obligations/regulators`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch regulators');
+    return res.json();
+}
+export async function fetchObligationRules() {
+    const res = await fetch(`${API_BASE}/obligations/rules`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch obligation rules');
+    return res.json();
+}
+export async function fetchObligations(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/obligations${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch obligations');
+    return res.json();
+}
+export async function createObligation(data: any) {
+    const res = await fetch(`${API_BASE}/obligations`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create obligation');
+    return res.json();
+}
+export async function extendObligation(id: string, newDeadline: string, reason: string) {
+    const res = await fetch(`${API_BASE}/obligations/${id}/extend`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify({ newDeadline, reason }) });
+    if (!res.ok) throw new Error('Failed to extend obligation');
+    return res.json();
+}
+export async function closeObligation(id: string, evidenceDocIds: string[], closureNotes?: string) {
+    const res = await fetch(`${API_BASE}/obligations/${id}/close`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ evidenceDocIds, closureNotes }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.message || 'Failed to close obligation');
+    return out;
+}
+
+export async function fetchStatutoryRegisters(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/governance/registers${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch statutory registers');
+    return res.json();
+}
+export async function addRegisterEntry(entityId: string, registerType: string, entry: any) {
+    const res = await fetch(`${API_BASE}/governance/registers/entry`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ entityId, registerType, entry }) });
+    if (!res.ok) throw new Error('Failed to add register entry');
+    return res.json();
+}
+export async function fetchCorporateEvents(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/governance/events${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch corporate events');
+    return res.json();
+}
+export async function createCorporateEvent(data: any) {
+    const res = await fetch(`${API_BASE}/governance/events`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create corporate event');
+    return res.json();
+}
+export async function verifyCorporateEvent(id: string) {
+    const res = await fetch(`${API_BASE}/governance/events/${id}/verify`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to verify corporate event');
+    return res.json();
+}
+export async function fetchBoardMeetings(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/governance/meetings${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch board meetings');
+    return res.json();
+}
+export async function createBoardMeeting(data: any) {
+    const res = await fetch(`${API_BASE}/governance/meetings`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create board meeting');
+    return res.json();
+}
+export async function updateBoardMeeting(id: string, data: any) {
+    const res = await fetch(`${API_BASE}/governance/meetings/${id}`, { method: 'PATCH', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to update board meeting');
+    return res.json();
+}
+export async function convertResolutionToTask(meetingId: string, resIndex: number) {
+    const res = await fetch(`${API_BASE}/governance/meetings/${meetingId}/resolutions/${resIndex}/convert-task`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to convert resolution to task');
+    return res.json();
+}
+
+export async function fetchLicences(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/licences${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch licences');
+    return res.json();
+}
+export async function createLicence(data: any) {
+    const res = await fetch(`${API_BASE}/licences`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create licence');
+    return res.json();
+}
+
+export async function fetchContracts(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/contracts${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch contracts');
+    return res.json();
+}
+export async function createContract(data: any) {
+    const res = await fetch(`${API_BASE}/contracts`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create contract');
+    return res.json();
+}
+export async function recordContractDefault(id: string, data: { curePeriodDays: number; description: string }) {
+    const res = await fetch(`${API_BASE}/contracts/${id}/defaults`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to record default notice');
+    return res.json();
+}
+
+export async function fetchWorkstreams(engagementId?: string) {
+    const qs = engagementId ? `?engagementId=${encodeURIComponent(engagementId)}` : '';
+    const res = await fetch(`${API_BASE}/workstreams${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch workstreams');
+    return res.json();
+}
+export async function createWorkstream(data: any) {
+    const res = await fetch(`${API_BASE}/workstreams`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create workstream');
+    return res.json();
+}
+export async function publishWorkstream(id: string) {
+    const res = await fetch(`${API_BASE}/workstreams/${id}/publish`, { method: 'POST', headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to publish workstream');
+    return res.json();
+}
+
+export async function fetchRisks(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/risk${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch risks');
+    return res.json();
+}
+export async function createRisk(data: any) {
+    const res = await fetch(`${API_BASE}/risk`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create risk');
+    return res.json();
+}
+export async function fetchExecutiveSummary(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/risk/executive-summary${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch executive summary');
+    return res.json();
+}
+export async function exportComplianceReport(entityId?: string) {
+    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
+    const res = await fetch(`${API_BASE}/risk/export-report${qs}`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to export compliance report');
+    return res.json();
+}
+
+export async function fetchRegulatoryUpdates() {
+    const res = await fetch(`${API_BASE}/intelligence/updates`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch regulatory updates');
+    return res.json();
+}
+export async function createRegulatoryUpdate(data: any) {
+    const res = await fetch(`${API_BASE}/intelligence/updates`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(data) });
+    if (!res.ok) throw new Error('Failed to create regulatory update');
+    return res.json();
+}
+export async function verifyAndActivateRule(id: string) {
+    const res = await fetch(`${API_BASE}/intelligence/updates/${id}/verify-and-activate`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({}) });
+    if (!res.ok) throw new Error('Failed to activate rule');
+    return res.json();
+}
+export async function fetchIntegrationsStatus() {
+    const res = await fetch(`${API_BASE}/intelligence/integrations/status`, { headers: getAuthHeaders() });
+    if (!res.ok) return null;
+    return res.json();
+}
+

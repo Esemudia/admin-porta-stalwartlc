@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import LoginPage from "./pages/Login/LoginPage";
+import ExternalInviteAccept from "./pages/Login/ExternalInviteAccept";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Shell from "./components/layout/Shell";
 import Dashboard from "./pages/internal/Dashboard";
@@ -17,6 +18,11 @@ import Verification from "./pages/internal/Verification";
 import Archive from "./pages/internal/Archive";
 import Administration from "./pages/internal/Administration";
 import Settings from "./pages/internal/Settings";
+import Governance from "./pages/internal/Governance";
+import Obligations from "./pages/internal/Obligations";
+import Licences from "./pages/internal/Licences";
+import Contracts from "./pages/internal/Contracts";
+import RiskExecutive from "./pages/internal/RiskExecutive";
 import AdminPortal from "./pages/AdminPortal/AdminPortal";
 import StaffPortal from "./pages/StaffPortal/StaffPortal";
 import SuperAdminPortal from "./pages/SuperAdminPortal/SuperAdminPortal";
@@ -51,8 +57,9 @@ export default function App() {
         {/* Root redirect */}
         <Route path="/" element={<RootRedirect />} />
 
-        {/* Public login */}
+        {/* Public login & external invite acceptance */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/invite/external/:token" element={<ExternalInviteAccept />} />
 
         {/* Internal Unified Shell for Lawyers / Staff / Admins */}
         <Route
@@ -69,6 +76,11 @@ export default function App() {
           <Route path="clients/:id" element={<ClientProfile />} />
           <Route path="matters" element={<Matters />} />
           <Route path="matters/:id" element={<MatterWorkspace />} />
+          <Route path="governance" element={<Governance />} />
+          <Route path="obligations" element={<Obligations />} />
+          <Route path="licences" element={<Licences />} />
+          <Route path="contracts" element={<Contracts />} />
+          <Route path="risk" element={<RiskExecutive />} />
           <Route path="documents" element={<Documents />} />
           <Route path="tasks" element={<Tasks />} />
           <Route path="calendar" element={<Calendar />} />

@@ -1,6 +1,6 @@
 import { useParams, Link } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
-import { fetchClients, fetchMatters, updateClient, fetchCommunications } from "../../api";
+import { fetchClients, fetchMatters, updateClient, fetchCommunications, fetchEntities, createEntity } from "../../api";
 import { getSession } from "../../auth";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 
@@ -11,6 +11,9 @@ export default function ClientProfile() {
     const { id } = useParams();
     const [client, setClient] = useState<any>(null);
     const [cases, setCases] = useState<any[]>([]);
+    const [entities, setEntities] = useState<any[]>([]);
+    const [showNewEntity, setShowNewEntity] = useState(false);
+    const [newEntity, setNewEntity] = useState({ name: "", rcNumber: "", entityType: "Subsidiary", fye: "31 December" });
     const [updatesList, setUpdatesList] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [isEditing, setIsEditing] = useState(false);
@@ -52,9 +55,14 @@ export default function ClientProfile() {
     }, []);
 
     useEffect(() => {
-        Promise.all([fetchClients(), fetchMatters()]).then(async ([allClients, allCases]) => {
+        Promise.all([
+            fetchClients(),
+            fetchMatters(),
+            id ? fetchEntities(id).catch(() => []) : Promise.resolve([])
+        ]).then(async ([allClients, allCases, clientEntities]) => {
             const foundClient = allClients.find((c: any) => c._id === id || c.id === id);
             setClient(foundClient);
+            setEntities(Array.isArray(clientEntities) ? clientEntities : []);
 
             if (foundClient) {
                 const clientCases = allCases.filter((m: any) =>
@@ -572,6 +580,88 @@ export default function ClientProfile() {
                                 <p className="text-sm text-[var(--foreground)]/90 whitespace-pre-wrap bg-[var(--muted)]/30 p-3 rounded border border-[var(--border)]">
                                     {msg.body || msg.message}
                                 </p>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Client Corporate Entities / Subsidiaries */}
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                <div className="p-6 border-b border-[var(--border)] flex items-center justify-between gap-4">
+                    <div>
+                        <h3 className="font-serif text-lg font-medium text-[var(--foreground)]">Entities &amp; Subsidiaries ({entities.length})</h3>
+                        <p className="text-sm text-[var(--muted-foreground)] mt-1">Corporate entities, SPVs, and assets linked to this client group.</p>
+                    </div>
+                    {canEdit && (
+                        <button
+                            onClick={() => setShowNewEntity(v => !v)}
+                            className="px-3 py-1.5 bg-[var(--primary)] text-white text-xs font-medium rounded hover:brightness-110"
+                        >
+                            {showNewEntity ? "Cancel" : "+ Add Entity"}
+                        </button>
+                    )}
+                </div>
+
+                {showNewEntity && (
+                    <form
+                        onSubmit={async (e) => {
+                            e.preventDefault();
+                            if (!id || !newEntity.name.trim()) return;
+                            const created = await createEntity({ ...newEntity, clientId: id });
+                            setEntities(prev => [...prev, created]);
+                            setNewEntity({ name: "", rcNumber: "", entityType: "Subsidiary", fye: "31 December" });
+                            setShowNewEntity(false);
+                        }}
+                        className="p-6 border-b border-[var(--border)] bg-[var(--muted)]/30 grid grid-cols-1 md:grid-cols-4 gap-3"
+                    >
+                        <input
+                            required
+                            placeholder="Entity / Subsidiary Name*"
+                            value={newEntity.name}
+                            onChange={e => setNewEntity({ ...newEntity, name: e.target.value })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        />
+                        <input
+                            placeholder="RC / Registration No."
+                            value={newEntity.rcNumber}
+                            onChange={e => setNewEntity({ ...newEntity, rcNumber: e.target.value })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        />
+                        <select
+                            value={newEntity.entityType}
+                            onChange={e => setNewEntity({ ...newEntity, entityType: e.target.value })}
+                            className="px-3 py-2 text-sm border rounded bg-[var(--background)] border-[var(--border)]"
+                        >
+                            <option value="Group Holding">Group Holding</option>
+                            <option value="Subsidiary">Subsidiary</option>
+                            <option value="SPV / Joint Venture">SPV / Joint Venture</option>
+                            <option value="Asset / Project">Asset / Project</option>
+                        </select>
+                        <button type="submit" className="px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded">
+                            Save Entity
+                        </button>
+                    </form>
+                )}
+
+                {entities.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-[var(--muted-foreground)]">
+                        No entities recorded yet for this client.
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-0">
+                        {entities.map((ent: any) => (
+                            <div key={ent._id} className="border-b border-r border-[var(--border)] p-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-mono text-[var(--primary)]">{ent.entityType || 'Entity'}</span>
+                                    {ent.isPrimary && (
+                                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600">Primary</span>
+                                    )}
+                                </div>
+                                <div className="font-medium text-[var(--foreground)] mt-1">{ent.name}</div>
+                                <div className="text-xs text-[var(--muted-foreground)] mt-1">
+                                    {ent.rcNumber ? `RC: ${ent.rcNumber}` : 'No RC Number'} • FYE: {ent.fye || 'N/A'}
+                                </div>
                             </div>
                         ))}
                     </div>
