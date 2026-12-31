@@ -168,9 +168,12 @@ let memorySessionFallback: AuthSession | null = null;
 export function getSession(): AuthSession | null {
     try {
         const raw = sessionStorage.getItem(SESSION_KEY);
-        return raw ? (JSON.parse(raw) as AuthSession) : memorySessionFallback;
+        if (!raw) return memorySessionFallback;
+        const parsed = JSON.parse(raw) as AuthSession;
+        if (!parsed?.token) return null;
+        return parsed;
     } catch {
-        return memorySessionFallback;
+        return memorySessionFallback?.token ? memorySessionFallback : null;
     }
 }
 
@@ -322,12 +325,9 @@ export function installAuthFetch(): void {
 
         const response = await nativeFetch(input, init);
         if (response.status === 401 && isApiCall && !isPublic) {
-            const session = getSession();
-            if (session?.token) {
-                clearSession();
-                if (!window.location.pathname.startsWith("/login")) {
-                    window.location.href = "/login";
-                }
+            clearSession();
+            if (!window.location.pathname.startsWith("/login")) {
+                window.location.href = "/login";
             }
         }
         return response;

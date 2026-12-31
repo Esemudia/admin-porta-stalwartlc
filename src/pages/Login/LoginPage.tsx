@@ -9,33 +9,6 @@ interface LocationState {
   from?: string;
 }
 
-const DEMO_ACCOUNTS: { name: string; email: string; role: UserRole; title: string }[] = [
-  {
-    name: "Dr. C. O. Stalwart (SAN)",
-    email: "admin@stalwartlc.com",
-    role: "super_admin",
-    title: "Managing Partner",
-  },
-  {
-    name: "Chukwuemeka Stalwart",
-    email: "c.stalwart@stalwartlc.com",
-    role: "lawyer",
-    title: "Litigation Partner",
-  },
-  {
-    name: "Favour Aghoghomena",
-    email: "A.favour@stalwartlc.com",
-    role: "lawyer",
-    title: "Senior Associate",
-  },
-  {
-    name: "Ngozi Amadi",
-    email: "n.amadi@stalwartlc.com",
-    role: "exec_secretary",
-    title: "Exec. Secretary",
-  },
-];
-
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -85,29 +58,6 @@ export default function LoginPage() {
       const destination = state?.from ?? "/internal/dashboard";
       navigate(destination, { replace: true });
     } catch (err: any) {
-      // 2. Prototyping fallback: If backend is offline or matches demo
-      const matchedDemo = DEMO_ACCOUNTS.find(
-        (a) => a.email.toLowerCase() === cleanEmail.toLowerCase()
-      );
-
-      if (matchedDemo || password === "stalwart2026" || password === "demo1234") {
-        const demoUserId =
-          cleanEmail.toLowerCase() === "admin@stalwartlc.com" ? "6a8ab3ec7e0225127cdc0dac" :
-          cleanEmail.toLowerCase() === "a.favour@stalwartlc.com" ? "6a8ad773f299646d3044290f" :
-          cleanEmail.toLowerCase() === "test@example.com" ? "6a8ac618f299646d3044290d" :
-          undefined;
-
-        saveSession({
-          role: matchedDemo ? matchedDemo.role : "super_admin",
-          name: matchedDemo ? matchedDemo.name : "Staff Member",
-          email: cleanEmail,
-          userId: demoUserId,
-        });
-        const destination = state?.from ?? "/internal/dashboard";
-        navigate(destination, { replace: true });
-        return;
-      }
-
       setError(err?.message || "Invalid authentication credentials. Please verify your email and password.");
     } finally {
       setLoading(false);
