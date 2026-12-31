@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { getSession } from "../../auth";
-import { fetchMatters, fetchClients, fetchUsers, createMatter, updateMatter, deleteMatter } from "../../api";
+import { fetchMatters, fetchClients, fetchEntities, fetchUsers, createMatter, updateMatter, deleteMatter } from "../../api";
 import { COURTS, NIGERIAN_STATES } from "../../data";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
 import MoveMatterClientModal from "../../components/MoveMatterClientModal";
@@ -19,6 +19,7 @@ export default function Matters() {
     const [rawMatters, setRawMatters] = useState<any[]>([]);
     const [firmLawyers, setFirmLawyers] = useState<any[]>([]);
     const [clientsList, setClientsList] = useState<any[]>([]);
+    const [entitiesList, setEntitiesList] = useState<any[]>([]);
     const [isAdding, setIsAdding] = useState(false);
     const [updateModalOpen, setUpdateModalOpen] = useState(false);
     const [updateTargetClient, setUpdateTargetClient] = useState<any | null>(null);
@@ -32,6 +33,7 @@ export default function Matters() {
     const [newMatter, setNewMatter] = useState({
         title: "",
         clientId: "",
+        entityId: "",
         attorney: "",
         matterType: "Litigation",
         court: "Federal High Court",
@@ -57,7 +59,9 @@ export default function Matters() {
     useEffect(() => {
         async function loadData() {
             try {
-                const [m, c, u] = await Promise.all([fetchMatters(), fetchClients(), fetchUsers()]);
+                const [m, c, u, ents] = await Promise.all([fetchMatters(), fetchClients(), fetchUsers(), fetchEntities().catch(() => [])]);
+                const entitiesArr = Array.isArray(ents) ? ents : [];
+                setEntitiesList(entitiesArr);
 
                 // Defense-in-depth: if lawyer, ensure only assigned matters are displayed
                 let scopedMatters = m;
@@ -109,7 +113,11 @@ export default function Matters() {
                 const lawyers = u.filter((s: any) => s.role === 'lawyer');
                 setFirmLawyers(lawyers);
                 if (lawyers.length > 0) setNewMatter(prev => ({ ...prev, attorney: lawyers[0]._id }));
-                if (c.length > 0) setNewMatter(prev => ({ ...prev, clientId: c[0]._id }));
+                if (c.length > 0) {
+                    const firstCid = c[0]._id;
+                    const firstEnt = entitiesArr.find((e: any) => String(e.clientId) === String(firstCid));
+                    setNewMatter(prev => ({ ...prev, clientId: firstCid, entityId: firstEnt?._id || "" }));
+                }
             } catch (err) {
                 console.error("Failed loading data", err);
             } finally {
@@ -156,6 +164,7 @@ export default function Matters() {
             await createMatter({
                 title: newMatter.title,
                 clientId: newMatter.clientId,
+                entityId: newMatter.entityId || undefined,
                 matterNumber: `${prefix}/00${casesList.length + 50}`,
                 matterType: newMatter.matterType,
                 state: newMatter.state,
@@ -488,7 +497,12 @@ export default function Matters() {
                                     <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Client Name *</label>
                                     <select
                                         value={newMatter.clientId}
-                                        onChange={(e) => setNewMatter({ ...newMatter, clientId: e.target.value })}
+                                        onChange={(e) => {
+                                            const cid = e.target.value;
+                                            const matching = entitiesList.filter((ent: any) => String(ent.clientId) === String(cid));
+                                            const primary = matching.find((ent: any) => ent.isPrimary) || matching[0];
+                                            setNewMatter({ ...newMatter, clientId: cid, entityId: primary?._id || "" });
+                                        }}
                                         className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
                                     >
                                         {clientsList.map((c: any) => (
@@ -496,6 +510,27 @@ export default function Matters() {
                                         ))}
                                     </select>
                                 </div>
+                                {entitiesList.some((ent: any) => String(ent.clientId) === String(newMatter.clientId)) && (
+                                    <div className="sm:col-span-2">
+                                        <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-1">
+                                            Target Subsidiary / Entity (Optional)
+                                        </label>
+                                        <select
+                                            value={newMatter.entityId}
+                                            onChange={(e) => setNewMatter({ ...newMatter, entityId: e.target.value })}
+                                            className="w-full px-3 py-2 border border-[var(--border)] rounded bg-[var(--background)] text-sm focus:outline-none focus:border-[var(--primary)]"
+                                        >
+                                            <option value="">All / Group Level</option>
+                                            {entitiesList
+                                                .filter((ent: any) => String(ent.clientId) === String(newMatter.clientId))
+                                                .map((ent: any) => (
+                                                    <option key={ent._id} value={ent._id}>
+                                                        {ent.name} {ent.entityType ? `(${ent.entityType})` : ""}{ent.rcNumber ? ` — RC: ${ent.rcNumber}` : ""}
+                                                    </option>
+                                                ))}
+                                        </select>
+                                    </div>
+                                )}
                             </div>
 
                             {isPoliceType(newMatter.matterType) ? (

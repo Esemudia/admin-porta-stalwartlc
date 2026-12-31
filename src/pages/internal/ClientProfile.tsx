@@ -1,17 +1,47 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
-import { fetchClients, fetchMatters, updateClient, fetchCommunications, fetchEntities, createEntity } from "../../api";
+import {
+    fetchClients,
+    fetchMatters,
+    updateClient,
+    deleteClient,
+    fetchCommunications,
+    fetchEntities,
+    createEntity,
+    fetchObligations,
+    fetchBoardMeetings,
+    fetchStatutoryRegisters,
+    fetchCorporateEvents,
+    fetchLicences,
+    fetchContracts,
+    fetchRisks,
+    fetchExecutiveSummary,
+} from "../../api";
 import { getSession } from "../../auth";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
+import CorporateOpsTabs, { type CorporateTabKey } from "../../components/CorporateOpsTabs";
 
 export default function ClientProfile() {
     const session = getSession();
+    const navigate = useNavigate();
     const canEdit = session?.role !== "lawyer";
     const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
+    const isSuperAdmin = session?.role === "super_admin";
     const { id } = useParams();
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const [client, setClient] = useState<any>(null);
     const [cases, setCases] = useState<any[]>([]);
     const [entities, setEntities] = useState<any[]>([]);
+    const [corpSummary, setCorpSummary] = useState<any>(null);
+    const [corpObligations, setCorpObligations] = useState<any[]>([]);
+    const [corpMeetings, setCorpMeetings] = useState<any[]>([]);
+    const [corpRegisters, setCorpRegisters] = useState<any[]>([]);
+    const [corpEvents, setCorpEvents] = useState<any[]>([]);
+    const [corpLicences, setCorpLicences] = useState<any[]>([]);
+    const [corpContracts, setCorpContracts] = useState<any[]>([]);
+    const [corpRisks, setCorpRisks] = useState<any[]>([]);
+    const [activeCorpTab, setActiveCorpTab] = useState<CorporateTabKey>("overview");
     const [showNewEntity, setShowNewEntity] = useState(false);
     const [newEntity, setNewEntity] = useState({ name: "", rcNumber: "", entityType: "Subsidiary", fye: "31 December" });
     const [updatesList, setUpdatesList] = useState<any[]>([]);
@@ -54,6 +84,29 @@ export default function ClientProfile() {
         }
     }, []);
 
+    const loadCorporateData = useCallback(async (cid: string) => {
+        const [sum, obs, meets, regs, evs, lics, cons, rks, ents] = await Promise.all([
+            fetchExecutiveSummary(undefined, cid).catch(() => null),
+            fetchObligations(undefined, cid).catch(() => []),
+            fetchBoardMeetings(undefined, cid).catch(() => []),
+            fetchStatutoryRegisters(undefined, cid).catch(() => []),
+            fetchCorporateEvents(undefined, cid).catch(() => []),
+            fetchLicences(undefined, cid).catch(() => []),
+            fetchContracts(undefined, cid).catch(() => []),
+            fetchRisks(undefined, cid).catch(() => []),
+            fetchEntities(cid).catch(() => []),
+        ]);
+        setCorpSummary(sum);
+        setCorpObligations(Array.isArray(obs) ? obs : []);
+        setCorpMeetings(Array.isArray(meets) ? meets : []);
+        setCorpRegisters(Array.isArray(regs) ? regs : []);
+        setCorpEvents(Array.isArray(evs) ? evs : []);
+        setCorpLicences(Array.isArray(lics) ? lics : []);
+        setCorpContracts(Array.isArray(cons) ? cons : []);
+        setCorpRisks(Array.isArray(rks) ? rks : []);
+        setEntities(Array.isArray(ents) ? ents : []);
+    }, []);
+
     useEffect(() => {
         Promise.all([
             fetchClients(),
@@ -72,9 +125,13 @@ export default function ClientProfile() {
                 );
                 setCases(clientCases);
                 await loadClientUpdates(foundClient);
+
+                if (foundClient.type?.toLowerCase() === "corporate" || Boolean(foundClient.companyName && !foundClient.firstName)) {
+                    await loadCorporateData(foundClient._id || id || "");
+                }
             }
         }).catch(err => console.error(err)).finally(() => setLoading(false));
-    }, [id, loadClientUpdates]);
+    }, [id, loadClientUpdates, loadCorporateData]);
 
     const handleOpenEdit = () => {
         if (!client) return;
@@ -161,7 +218,7 @@ export default function ClientProfile() {
         </div>
     );
 
-    const isCorporate = client.type?.toLowerCase() === 'corporate';
+    const isCorporate = client.type?.toLowerCase() === 'corporate' || Boolean(client.companyName && !client.firstName);
     const clientName = isCorporate ? (client.companyName || client.name || "Corporate Client") : `${client.firstName || ''} ${client.lastName || ''}`.trim();
 
     return (
@@ -186,8 +243,55 @@ export default function ClientProfile() {
                             <span>✏️</span> Edit Client Details
                         </button>
                     )}
+                    {isSuperAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => setShowDeleteConfirm(true)}
+                            className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded shadow-sm hover:bg-red-700 transition-all flex items-center gap-2"
+                        >
+                            <span>🗑️</span> Delete Client
+                        </button>
+                    )}
                 </div>
             </div>
+
+            {isSuperAdmin && showDeleteConfirm && (
+                <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+                    <div className="bg-[var(--card)] w-full max-w-md rounded-xl shadow-2xl p-6 border border-[var(--border)] space-y-4">
+                        <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">Permanently Delete Client?</h2>
+                        <p className="text-sm text-[var(--muted-foreground)]">
+                            Are you sure you want to permanently delete <strong className="text-[var(--foreground)]">{clientName}</strong>? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowDeleteConfirm(false)}
+                                disabled={deleting}
+                                className="px-4 py-2 border border-[var(--border)] text-xs rounded hover:bg-[var(--muted)]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deleting}
+                                onClick={async () => {
+                                    setDeleting(true);
+                                    try {
+                                        await deleteClient(client._id || id || "");
+                                        navigate("/internal/clients", { replace: true });
+                                    } catch (err: any) {
+                                        alert(err.message || "Failed to delete client.");
+                                        setDeleting(false);
+                                    }
+                                }}
+                                className="px-4 py-2 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 disabled:opacity-50"
+                            >
+                                {deleting ? "Deleting..." : "Yes, Delete Client"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {updateToast && (
                 <div className="p-3.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center justify-between gap-2">
@@ -667,6 +771,120 @@ export default function ClientProfile() {
                     </div>
                 )}
             </div>
+
+            {/* Corporate Client Dashboard: Governance, Compliance Obligations, Licences, Contracts & Risk */}
+            {isCorporate && (
+                <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg shadow-sm overflow-hidden">
+                    <div className="p-6 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h3 className="font-serif text-lg font-medium text-[var(--foreground)]">
+                                Corporate Governance, Compliance, Licences, Contracts &amp; Risk
+                            </h3>
+                            <p className="text-sm text-[var(--muted-foreground)] mt-1">
+                                Consolidated legal operations dashboard for {clientName}.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs">
+                            {(["overview", "governance", "obligations", "licences", "contracts", "risk"] as const).map(tabKey => (
+                                <button
+                                    key={tabKey}
+                                    type="button"
+                                    onClick={() => setActiveCorpTab(tabKey)}
+                                    className={`px-3 py-1.5 rounded font-medium capitalize transition-colors ${activeCorpTab === tabKey ? "bg-[var(--primary)] text-white" : "border border-[var(--border)] hover:bg-[var(--muted)]"}`}
+                                >
+                                    {tabKey === "risk" ? "Risk & Intel" : tabKey}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="p-6 grid grid-cols-2 md:grid-cols-5 gap-4 border-b border-[var(--border)] bg-[var(--muted)]/20">
+                        <button type="button" onClick={() => setActiveCorpTab("governance")} className="text-left p-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">
+                            <div className="text-[11px] font-mono uppercase text-[var(--muted-foreground)]">Governance</div>
+                            <div className="text-xl font-serif font-bold mt-1">{corpMeetings.length} Meetings</div>
+                            <div className="text-[11px] text-[var(--muted-foreground)]">{corpRegisters.length} Statutory Registers</div>
+                        </button>
+                        <button type="button" onClick={() => setActiveCorpTab("obligations")} className="text-left p-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">
+                            <div className="text-[11px] font-mono uppercase text-[var(--muted-foreground)]">Obligations</div>
+                            <div className="text-xl font-serif font-bold mt-1">{corpObligations.length} Total</div>
+                            <div className="text-[11px] text-red-500">{corpSummary?.obligations?.overdue || 0} Overdue • {corpSummary?.obligations?.dueSoon || 0} Due Soon</div>
+                        </button>
+                        <button type="button" onClick={() => setActiveCorpTab("licences")} className="text-left p-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">
+                            <div className="text-[11px] font-mono uppercase text-[var(--muted-foreground)]">Licences</div>
+                            <div className="text-xl font-serif font-bold mt-1">{corpLicences.length} Active</div>
+                            <div className="text-[11px] text-amber-600">{corpSummary?.licences?.expiringSoon || 0} Expiring (90d)</div>
+                        </button>
+                        <button type="button" onClick={() => setActiveCorpTab("contracts")} className="text-left p-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">
+                            <div className="text-[11px] font-mono uppercase text-[var(--muted-foreground)]">Contracts</div>
+                            <div className="text-xl font-serif font-bold mt-1">{corpContracts.length} Total</div>
+                            <div className="text-[11px] text-red-500">{corpSummary?.contracts?.inDefault || 0} In Default</div>
+                        </button>
+                        <button type="button" onClick={() => setActiveCorpTab("risk")} className="text-left p-3.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors">
+                            <div className="text-[11px] font-mono uppercase text-[var(--muted-foreground)]">Risk Register</div>
+                            <div className="text-xl font-serif font-bold mt-1">{corpRisks.length} Items</div>
+                            <div className="text-[11px] text-red-500">{corpSummary?.risks?.criticalOrHigh || 0} High / Critical</div>
+                        </button>
+                    </div>
+
+                    {activeCorpTab !== "overview" ? (
+                        <div className="p-6">
+                            <CorporateOpsTabs
+                                activeTab={activeCorpTab}
+                                clientName={clientName}
+                                entities={entities}
+                                obligations={corpObligations}
+                                meetings={corpMeetings}
+                                registers={corpRegisters}
+                                events={corpEvents}
+                                licences={corpLicences}
+                                contracts={corpContracts}
+                                risks={corpRisks}
+                                onRefresh={() => loadCorporateData(client._id || id || "")}
+                            />
+                        </div>
+                    ) : (
+
+                    <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+                        <div className="space-y-2">
+                            <div className="font-mono uppercase text-[var(--muted-foreground)]">Upcoming Compliance Obligations</div>
+                            {corpObligations.length === 0 ? (
+                                <div className="text-[var(--muted-foreground)]">No compliance obligations recorded for this corporate client.</div>
+                            ) : corpObligations.slice(0, 4).map((ob: any) => (
+                                <div key={ob._id} className="p-2.5 rounded border border-[var(--border)] flex justify-between gap-2">
+                                    <span className="font-medium text-[var(--foreground)]">{ob.title}</span>
+                                    <span className="font-mono text-[var(--muted-foreground)]">{new Date(ob.legalDeadline).toLocaleDateString()} ({ob.status})</span>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="font-mono uppercase text-[var(--muted-foreground)]">Licences, Contracts &amp; Key Risks</div>
+                            {corpLicences.slice(0, 2).map((lic: any) => (
+                                <div key={lic._id} className="p-2.5 rounded border border-[var(--border)] flex justify-between gap-2">
+                                    <span className="font-medium text-[var(--foreground)]">Licence: {lic.instrumentType} — {lic.title}</span>
+                                    <span className="font-mono text-[var(--muted-foreground)]">Exp {new Date(lic.expiryDate).toLocaleDateString()}</span>
+                                </div>
+                            ))}
+                            {corpContracts.slice(0, 2).map((c: any) => (
+                                <div key={c._id} className="p-2.5 rounded border border-[var(--border)] flex justify-between gap-2">
+                                    <span className="font-medium text-[var(--foreground)]">Contract: {c.title} ({c.counterparty})</span>
+                                    <span className="uppercase font-bold text-[var(--primary)]">{c.status}</span>
+                                </div>
+                            ))}
+                            {corpRisks.slice(0, 2).map((r: any) => (
+                                <div key={r._id} className="p-2.5 rounded border border-[var(--border)] flex justify-between gap-2">
+                                    <span className="font-medium text-[var(--foreground)]">Risk: {r.title}</span>
+                                    <span className="uppercase font-bold text-red-500">{r.rating}</span>
+                                </div>
+                            ))}
+                            {corpLicences.length === 0 && corpContracts.length === 0 && corpRisks.length === 0 && (
+                                <div className="text-[var(--muted-foreground)]">No licences, contracts, or risks logged yet.</div>
+                            )}
+                        </div>
+                    </div>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

@@ -254,6 +254,18 @@ export async function archiveClient(id: string) {
     return res.json();
 }
 
+export async function deleteClient(id: string) {
+    const res = await fetch(`${API_BASE}/clients/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(data.message || 'Failed to delete client');
+    }
+    return data;
+}
+
 export async function closeMatter(id: string) {
     const res = await fetch(`${API_BASE}/matters/${id}/close`, { method: 'POST', headers: getAuthHeaders() });
     if (!res.ok) {
@@ -1111,9 +1123,16 @@ export async function fetchObligationRules() {
     if (!res.ok) throw new Error('Failed to fetch obligation rules');
     return res.json();
 }
-export async function fetchObligations(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/obligations${qs}`, { headers: getAuthHeaders() });
+function buildScopeQs(entityId?: string, clientId?: string) {
+    const p = new URLSearchParams();
+    if (entityId) p.set('entityId', entityId);
+    if (clientId) p.set('clientId', clientId);
+    const s = p.toString();
+    return s ? `?${s}` : '';
+}
+
+export async function fetchObligations(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/obligations${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch obligations');
     return res.json();
 }
@@ -1134,9 +1153,8 @@ export async function closeObligation(id: string, evidenceDocIds: string[], clos
     return out;
 }
 
-export async function fetchStatutoryRegisters(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/governance/registers${qs}`, { headers: getAuthHeaders() });
+export async function fetchStatutoryRegisters(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/governance/registers${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch statutory registers');
     return res.json();
 }
@@ -1145,9 +1163,8 @@ export async function addRegisterEntry(entityId: string, registerType: string, e
     if (!res.ok) throw new Error('Failed to add register entry');
     return res.json();
 }
-export async function fetchCorporateEvents(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/governance/events${qs}`, { headers: getAuthHeaders() });
+export async function fetchCorporateEvents(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/governance/events${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch corporate events');
     return res.json();
 }
@@ -1161,9 +1178,8 @@ export async function verifyCorporateEvent(id: string) {
     if (!res.ok) throw new Error('Failed to verify corporate event');
     return res.json();
 }
-export async function fetchBoardMeetings(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/governance/meetings${qs}`, { headers: getAuthHeaders() });
+export async function fetchBoardMeetings(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/governance/meetings${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch board meetings');
     return res.json();
 }
@@ -1183,9 +1199,8 @@ export async function convertResolutionToTask(meetingId: string, resIndex: numbe
     return res.json();
 }
 
-export async function fetchLicences(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/licences${qs}`, { headers: getAuthHeaders() });
+export async function fetchLicences(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/licences${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch licences');
     return res.json();
 }
@@ -1195,9 +1210,8 @@ export async function createLicence(data: any) {
     return res.json();
 }
 
-export async function fetchContracts(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/contracts${qs}`, { headers: getAuthHeaders() });
+export async function fetchContracts(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/contracts${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch contracts');
     return res.json();
 }
@@ -1229,9 +1243,8 @@ export async function publishWorkstream(id: string) {
     return res.json();
 }
 
-export async function fetchRisks(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/risk${qs}`, { headers: getAuthHeaders() });
+export async function fetchRisks(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/risk${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch risks');
     return res.json();
 }
@@ -1240,9 +1253,8 @@ export async function createRisk(data: any) {
     if (!res.ok) throw new Error('Failed to create risk');
     return res.json();
 }
-export async function fetchExecutiveSummary(entityId?: string) {
-    const qs = entityId ? `?entityId=${encodeURIComponent(entityId)}` : '';
-    const res = await fetch(`${API_BASE}/risk/executive-summary${qs}`, { headers: getAuthHeaders() });
+export async function fetchExecutiveSummary(entityId?: string, clientId?: string) {
+    const res = await fetch(`${API_BASE}/risk/executive-summary${buildScopeQs(entityId, clientId)}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch executive summary');
     return res.json();
 }

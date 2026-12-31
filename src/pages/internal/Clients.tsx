@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { fetchClients, createClient, updateClient } from "../../api";
+import { fetchClients, createClient, updateClient, deleteClient } from "../../api";
 import { getSession } from "../../auth";
 import { NIGERIAN_STATES } from "../../data";
 import SendClientUpdateModal from "../../components/SendClientUpdateModal";
@@ -9,10 +9,13 @@ export default function ClientList() {
     const session = getSession();
     const isLawyer = session?.role === "lawyer";
     const isAdmin = session?.role === "super_admin" || session?.role === "exec_secretary";
+    const isSuperAdmin = session?.role === "super_admin";
     const canAddClient = session?.role !== "lawyer";
 
     const [searchTerm, setSearchTerm] = useState("");
     const [clientsList, setClientsList] = useState<any[]>([]);
+    const [deleteClientTarget, setDeleteClientTarget] = useState<any | null>(null);
+    const [deletingClient, setDeletingClient] = useState(false);
     const [isAdding, setIsAdding] = useState(false);
     const [loading, setLoading] = useState(true);
     const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -602,12 +605,69 @@ export default function ClientList() {
                                             <span>✏️</span> Edit
                                         </button>
                                     )}
+                                    {isSuperAdmin && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setDeleteClientTarget(c)}
+                                            className="text-red-500 hover:text-red-600 font-medium hover:underline flex items-center gap-1"
+                                            title="Permanently delete client (Super Admin only)"
+                                        >
+                                            <span>🗑️</span> Delete
+                                        </button>
+                                    )}
                                     <Link to={`/internal/clients/${c._id || c.id}`} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium hover:underline">Profile</Link>
                                 </div>
                             </div>
                         ))
                 )}
             </div>
+
+            {isSuperAdmin && deleteClientTarget && (
+                <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+                    <div className="bg-[var(--card)] w-full max-w-md rounded-xl shadow-2xl p-6 border border-[var(--border)] space-y-4">
+                        <h2 className="text-lg font-serif font-semibold text-[var(--foreground)]">Permanently Delete Client?</h2>
+                        <p className="text-sm text-[var(--muted-foreground)]">
+                            Are you sure you want to delete{" "}
+                            <strong className="text-[var(--foreground)]">
+                                {deleteClientTarget.companyName || `${deleteClientTarget.firstName || ""} ${deleteClientTarget.lastName || ""}`.trim()}
+                            </strong>
+                            ? This action cannot be undone.
+                        </p>
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteClientTarget(null)}
+                                disabled={deletingClient}
+                                className="px-4 py-2 border border-[var(--border)] text-xs rounded hover:bg-[var(--muted)]"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={deletingClient}
+                                onClick={async () => {
+                                    const cid = (deleteClientTarget._id || deleteClientTarget.id || "").toString();
+                                    setDeletingClient(true);
+                                    try {
+                                        await deleteClient(cid);
+                                        setClientsList(prev => prev.filter(item => (item._id || item.id) !== cid));
+                                        setDeleteClientTarget(null);
+                                        setToastMsg("Client permanently deleted.");
+                                        setTimeout(() => setToastMsg(null), 5000);
+                                    } catch (err: any) {
+                                        alert(err.message || "Failed to delete client.");
+                                    } finally {
+                                        setDeletingClient(false);
+                                    }
+                                }}
+                                className="px-4 py-2 bg-red-600 text-white text-xs font-medium rounded hover:bg-red-700 disabled:opacity-50"
+                            >
+                                {deletingClient ? "Deleting..." : "Yes, Delete Client"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
